@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function admin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true && request.auth.token.email in ['danieel.dno@gmail.com', 'aeproject.ve@gmail.com'];
+    }
+    function owner(id) {return request.auth != null && get(/databases/$(db)/documents/panels/$(id)).data.get('owner',id) == request.auth.uid;}
+    function active(id){return owner(id) && !get(/databases/$(db)/documents/panels/$(id)).data.get('closed',false);}
+    match /access/{uid}{allow list: if admin(); allow get: if request.auth!=null && request.auth.uid==uid; allow write: if admin();}
+    match /workspaces/{id} {allow read,write: if admin();}
+    match /settings/images {
+      allow get: if admin() || (request.auth != null && (exists(/databases/$(db)/documents/access/$(request.auth.uid)) ? active(get(/databases/$(db)/documents/access/$(request.auth.uid)).data.panel) : active(request.auth.uid)));
+      allow write: if admin();
+    }
+    match /panels/{id} {
+      allow get: if admin() || owner(id);
+      allow write: if admin();
+      match /comments/{commentId} {
+        allow delete: if admin();
+        allow read: if admin() || active(id);
+        allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photos']);
+        allow create: if active(id) && request.resource.data.keys().hasOnly(['taskId','text','photos','date','authorRole'])
+          && request.resource.data.taskId in get(/databases/$(db)/documents/panels/$(id)).data.taskIds
+          && request.resource.data.authorRole == 'client' && request.resource.data.text is string
+          && request.resource.data.text.size() <= 4000 && request.resource.data.date is string
+          && request.resource.data.photos is list && request.resource.data.photos.size() <= 10;
+      }
+      match /photos/{photo} {
+        allow list: if admin();
+        allow get: if active(id) || admin();
+        allow create: if (admin() || (active(id) && exists(/databases/$(db)/documents/panels/$(id))))
+          && request.resource.data.keys().hasOnly(['url']) && request.resource.data.url.matches('https://i[.]ibb[.]co/.*');
+        allow delete: if admin();
+      }
+      match /media/{photo} {
+        allow read,delete: if admin();
+        allow create: if (admin() || (active(id) && exists(/databases/$(db)/documents/panels/$(id))))
+          && request.resource.data.keys().hasOnly(['name','url','deleteUrl'])
+          && request.resource.data.name is string && request.resource.data.url.matches('https://i[.]ibb[.]co/.*')
+          && request.resource.data.deleteUrl.matches('https://ibb[.]co/.*');
+      }
+    }
+    // Herramientas internas: Tarifario, Guion y Producción.
+    match /config/{docId} { allow read, write: if admin(); }
+    match /guiones/{guionId} { allow read, write: if admin(); }
+    match /produccion/{itemId} { allow read, write: if admin(); }
+    match /clientes/{clienteId=**} { allow read, write: if admin(); }
+  }
+}
+

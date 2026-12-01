@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal de clientes · Ae Project Studio</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/portal.css">
+<script src="assets/photo-store.js" defer></script>
+<script src="assets/portal.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<div id="printArea"></div>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<dialog id="decision" aria-labelledby="decision-title" aria-describedby="decision-message">
+  <div class="dialog-inner"><h2 id="decision-title"></h2><p id="decision-message"></p>
+  <div class="dialog-actions"><button type="button" class="btn btn-secondary" autofocus>Cancelar</button><button type="button" class="btn btn-danger"></button></div></div>
+</dialog>
+<div id="notice" popover="manual" role="status" aria-live="polite"></div>
+</body>
+</html>
+

@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#FE0557" />
+<title>Tarifario · Ae Project .studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/base.css" />
+<link rel="stylesheet" href="assets/studio-access.css" />
+<link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
+
+<style>
+  /* ============================================================
+     Header de aplicación
+     ============================================================ */
+  .app-header {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 24px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .app-header .tool-name {
+    font-size: 13px; color: var(--text-muted);
+    padding-left: 12px; margin-left: 4px;
+    border-left: 1px solid var(--border);
+  }
+  .app-header .spacer { flex: 1; }
+  .app-header .actions { display: flex; gap: 6px; align-items: center; }
+
+  /* ============================================================
+     Layout
+     ============================================================ */
+  .tarifario-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(460px, 520px);
+    gap: 32px;
+    padding: 32px;
+    max-width: 1600px;
+    margin: 0 auto;
+    align-items: start;
+  }
+
+  /* ---------- Catálogo ---------- */
+  .cat-block { margin-bottom: 32px; }
+  .cat-block:last-child { margin-bottom: 0; }
+  .cat-head {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 14px;
+  }
+  .cat-head .cat-name {
+    font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--text-subtle);
+    white-space: nowrap;
+  }
+  .cat-head .cat-rule { flex: 1; height: 1px; background: var(--border); }
+  .cat-head .cat-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-subtle);
+  }
+
+  .serv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+
+  .serv {
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+    transition: border-color var(--dur) var(--ease),
+                transform var(--dur) var(--ease),
+                box-shadow var(--dur) var(--ease);
+    cursor: pointer;
+    font: inherit; color: inherit;
+  }
+  .serv:hover {
+    transform: translateY(-2px);
+    border-color: transparent;
+    box-shadow: var(--shadow-md);
+  }
+  .serv:active { transform: translateY(0); }
+  .serv .serv-name {
+    font-size: 13.5px; font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+  }
+  .serv .serv-desc {
+    font-size: 12px; color: var(--text-muted);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .serv .serv-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 8px;
+  }
+  .serv .serv-price {
+    font-size: 15px; font-weight: 700;
+    color: var(--brand);
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .serv .serv-price small {
+    font-weight: 500; font-size: 11px;
+    color: var(--text-subtle);
+    letter-spacing: 0;
+    margin-left: 4px;
+  }
+  .serv .serv-range {
+    font-size: 11px;
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+  }
+
+  /* ---------- Panel de cotización ---------- */
+  .cotizacion {
+    position: sticky;
+    top: 84px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 24px;
+    max-height: calc(100vh - 108px);
+    display: flex; flex-direction: column;
+    gap: 20px;
+  }
+  .cotizacion .cot-head {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .cotizacion .cot-title {
+    font-size: 14px; font-weight: 600;
+  }
+  .cotizacion .cot-body {
+    display: flex; flex-direction: column; gap: 22px;
+    overflow-y: auto;
+    padding-right: 4px;
+    margin-right: -4px;
+  }
+  .cotizacion .cot-body::-webkit-scrollbar { width: 6px; }
+  .cotizacion .cot-body::-webkit-scrollbar-thumb {
+    background: var(--surface-3); border-radius: 3px;
+  }
+
+  .meta-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .meta-fields .field-full { grid-column: 1 / -1; }
+  .catalog-intro { margin-bottom: 22px; }
+  .catalog-intro h1 { font-size: clamp(24px, 2.5vw, 32px); line-height: 1.15; margin: 0 0 6px; }
+  .catalog-intro p, .cot-subtitle { color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0; }
+  .catalog-search { width: 100%; margin-top: 18px; min-height: 42px; }
+  .catalog-empty { padding: 24px; border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--text-muted); }
+  .cot-heading { display: flex; flex-direction: column; gap: 3px; }
+  .catalog-jump { display: none; }
+  .cotizacion .cot-title { font-size: 18px; }
+  .cot-section { padding-top: 20px; border-top: 1px solid var(--border); }
+  .cot-section-title { font-size: 14px; font-weight: 700; margin: 0 0 12px; }
+  .client-controls { display: flex; gap: 8px; min-width: 0; }
+  .client-controls .select { flex: 1; min-width: 0; }
+  .client-controls .btn { flex: none; min-width: 36px; }
+  .field-help { display: block; margin-top: 6px; color: var(--text-subtle); font-size: 11.5px; line-height: 1.4; }
+  .secondary-details { border-top: 1px solid var(--border); padding-top: 16px; }
+  .secondary-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); padding: 4px 0; }
+  .secondary-details summary::marker { color: var(--brand); }
+  .secondary-details[open] summary { margin-bottom: 14px; }
+  .secondary-details .saved { margin-top: 2px; }
+  .portal-sync-panel { width: min(620px, calc(100vw - 24px)); max-height: min(88vh, 760px); overflow-y: auto; }
+  .portal-sync-panel .field { margin-bottom: 14px; }
+  .portal-sync-list { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; margin: 14px 0 18px; }
+  .portal-sync-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .portal-sync-row input { margin-top: 3px; accent-color: var(--brand); }
+  .portal-sync-row span { display: grid; gap: 3px; min-width: 0; }
+  .portal-sync-row small { color: var(--text-muted); line-height: 1.4; }
+  .portal-sync-status { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+  .portal-sync-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .seciones-head .btn { min-height: 30px !important; height: auto !important; padding: 4px 9px !important; font-size: 12px !important; }
+
+  /* Secciones */
+  .seciones-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .seciones-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sec-block {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    padding: 10px;
+    transition: border-color var(--dur) var(--ease),
+                box-shadow var(--dur) var(--ease);
+    cursor: default;
+  }
+  .sec-block.active {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-glow);
+  }
+  .sec-block .sec-block-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .sec-block .sec-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-subtle);
+    background: var(--surface-3);
+    min-width: 20px;
+    height: 20px;
+    border-radius: var(--r-xs);
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    padding: 0 5px;
+  }
+  .sec-block .sec-title-input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-xs);
+    padding: 3px 6px;
+    margin: -3px -6px;
+    color: var(--text);
+    transition: all var(--dur) var(--ease);
+  }
+  .sec-block .sec-title-input:hover { border-color: var(--border); }
+  .sec-block .sec-title-input:focus {
+    outline: none;
+    background: var(--surface);
+    border-color: var(--brand);
+  }
+  .sec-block .sec-title-input::placeholder {
+    color: var(--text-subtle);
+    font-weight: 500;
+    font-style: italic;
+  }
+  .sec-block .sec-del {
+    width: 22px; height: 22px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--r-sm);
+    color: var(--text-subtle);
+    background: transparent; border: 0;
+    cursor: pointer;
+    transition: all var(--dur) var(--ease);
+    flex-shrink: 0;
+  }
+  .sec-block .sec-del:hover {
+    background: var(--danger-subtle);
+    color: var(--danger);
+  }
+  .sec-block .sec-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sec-block .sec-empty {
+    border: 1px dashed var(--border);
+    border-radius: var(--r-sm);
+    padding: 12px 10px;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--text-subtle);
+    line-height: 1.5;
+  }
+  .sec-block .sec-subtotal {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 8px;
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .sec-block .sec-subtotal strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Items dentro de secciones (reusa la misma estructura visual) */
+  .item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    padding: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 6px;
+    transition: border-color var(--dur) var(--ease);
+  }
+  .item:hover { border-color: var(--border-strong); }
+  .item .item-name {
+    grid-column: 1 / 2;
+    font-size: 12.5px; font-weight: 600;
+    line-height: 1.3;
+    overflow: hidden;
+    color: var(--text);
+  }
+  .item .item-name input {
+    width: 100%;
+    font: inherit; font-weight: 600;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-xs);
+    padding: 2px 4px; margin: -2px -4px;
+    color: inherit;
+    transition: all var(--dur) var(--ease);
+  }
+  .item .item-name input:hover { border-color: var(--border); }
+  .item .item-name input:focus {
+    outline: none;
+    background: var(--surface-2);
+    border-color: var(--brand);
+  }
+  .item .item-remove {
+    grid-column: 2 / 3;
+    width: 20px; height: 20px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--r-xs);
+    color: var(--text-subtle);
+    background: transparent; border: 0; cursor: pointer;
+    transition: all var(--dur) var(--ease);
+  }
+  .item .item-remove:hover {
+    background: var(--danger-subtle);
+    color: var(--danger);
+  }
+  .item .item-desc {
+    grid-column: 1 / -1;
+    width: 100%;
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-xs);
+    padding: 3px 5px;
+    margin: -2px -5px;
+    resize: none;
+    overflow: hidden;
+    min-height: 20px;
+    transition: all var(--dur) var(--ease);
+  }
+  .item .item-desc::placeholder {
+    color: var(--text-subtle);
+    font-style: italic;
+  }
+  .item .item-desc:hover { border-color: var(--border); }
+  .item .item-desc:focus {
+    outline: none;
+    background: var(--surface-2);
+    border-color: var(--brand);
+    color: var(--text);
+    box-shadow: 0 0 0 2px var(--brand-glow);
+  }
+  .item .item-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 52px 1fr auto;
+    gap: 5px;
+    align-items: center;
+    margin-top: 2px;
+  }
+  .item .item-row input {
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xs);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    transition: all var(--dur) var(--ease);
+  }
+  .item .item-row input:hover { border-color: var(--border-strong); }
+  .item .item-row input:focus {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 2px var(--brand-glow);
+  }
+  .item .item-sub {
+    font-size: 12px; font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    min-width: 60px; text-align: right;
+  }
+  .item .item-hint {
+    grid-column: 1 / -1;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-subtle);
+  }
+  .item .qty-suffix { position: relative; }
+  .item .qty-suffix input { padding-right: 24px; }
+  .item .qty-suffix::after {
+    content: attr(data-unit);
+    position: absolute;
+    right: 6px; top: 50%;
+    transform: translateY(-50%);
+    font-size: 9.5px;
+    color: var(--text-subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    pointer-events: none;
+  }
+
+  /* Totales globales */
+  .totales {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .totales .l {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; color: var(--text-muted);
+  }
+  .totales .l.big {
+    padding-top: 12px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+    font-size: 20px; font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.015em;
+  }
+  .totales .disc-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; color: var(--text-muted);
+    gap: 8px;
+  }
+  .totales .disc-row .disc-input {
+    width: 72px; height: 28px;
+    text-align: right;
+    padding: 0 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    transition: all var(--dur) var(--ease);
+  }
+  .totales .disc-row .disc-input:focus {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-glow);
+  }
+  .totales .disc-row .disc-suffix {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-subtle);
+    margin-left: -4px;
+  }
+
+  /* Saved list */
+  .saved-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .saved-list { display: flex; flex-direction: column; gap: 6px; }
+  .saved-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 8px 8px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    transition: all var(--dur) var(--ease);
+  }
+  .saved-item:hover { border-color: var(--border-strong); }
+  .saved-item .si-name {
+    flex: 1;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text);
+  }
+  .saved-item .si-date {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-subtle);
+  }
+  .saved-item button {
+    width: 24px; height: 24px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--r-xs);
+    color: var(--text-subtle);
+    background: transparent; border: 0; cursor: pointer;
+    transition: all var(--dur) var(--ease);
+  }
+  .saved-item button:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .saved-item button.danger:hover {
+    background: var(--danger-subtle);
+    color: var(--danger);
+  }
+
+  /* Personalización del PDF */
+  .pdf-custom {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pdf-custom-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pdf-custom-head .pch-title {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-subtle);
+    font-weight: 600;
+  }
+  .pdf-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pdf-fields .mini-label {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-subtle);
+    font-weight: 600;
+  }
+
+  /* Modal */
+  .modal-head {
+    display: flex; align-items: flex-start; gap: 12px;
+    margin-bottom: 10px;
+  }
+  .modal-title {
+    flex: 1;
+    font-size: 16px; font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .modal-x {
+    width: 28px; height: 28px;
+    margin: -4px -4px 0 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--r-sm);
+    color: var(--text-subtle);
+    background: transparent; border: 0; cursor: pointer;
+    transition: all var(--dur) var(--ease);
+  }
+  .modal-x:hover { background: var(--surface-2); color: var(--text); }
+  .modal-body {
+    font-size: 13.5px; color: var(--text-muted);
+    line-height: 1.55;
+    margin-bottom: 20px;
+  }
+  .modal-input { margin-bottom: 20px; }
+  .modal-actions {
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+
+  /* Toast host */
+  .toast-host {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    z-index: 200;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: none;
+  }
+  .toast-host .toast {
+    pointer-events: auto;
+    animation: toastIn 260ms var(--ease);
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  }
+
+  /* Responsive */
+  @media (max-width: 1080px) {
+    .tarifario-main { grid-template-columns: 1fr; padding: 16px; }
+    .cotizacion { order: 1; }
+    .catalog-area { order: 2; }
+    .cotizacion { position: static; max-height: none; }
+    .catalog-jump { display: inline-flex; justify-content: center; }
+    .app-header { padding: 10px 16px; flex-wrap: wrap; }
+    .app-header .tool-name { display: none; }
+  }
+  @media (max-width: 520px) {
+    .meta-fields { grid-template-columns: 1fr; }
+    .serv-grid { grid-template-columns: 1fr; }
+    .app-header .actions { width: 100%; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .app-header .actions .btn { min-height: 34px; }
+    .app-header .actions .label-hide { display: inline; }
+    .app-header .actions .theme-toggle { margin-left: auto; }
+    .tarifario-main { padding: 16px 12px; gap: 24px; }
+    .cotizacion { padding: 18px 14px; }
+    .client-controls { flex-wrap: wrap; }
+    .client-controls .select { flex-basis: 100%; }
+    .seciones-head { align-items: flex-start; gap: 8px; }
+    .portal-sync-fields { grid-template-columns: 1fr; }
+    .serv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .serv { padding: 11px; min-width: 0; }
+    .serv .serv-desc, .serv .serv-range { display: none; }
+    .serv .serv-foot { padding-top: 4px; }
+    .serv .serv-price { font-size: 13px; overflow-wrap: anywhere; }
+    .serv .serv-price small { display: block; margin: 2px 0 0; }
+  }
+</style>
+</head>
+
+<body>
+
+<!-- ============================================================ HEADER -->
+<header class="app-header">
+  <a href="index.html" class="brand">
+    <span class="brand-dot"></span>
+    <span class="brand-name">Ae Project</span>
+    <span class="brand-tld">.studio</span>
+  </a>
+  <span class="tool-name">Tarifario · Cotizador</span>
+  <div class="spacer"></div>
+
+  <div class="actions">
+    <button class="btn btn-ghost btn-sm" id="btnNueva">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="label-hide">Nueva</span>
+    </button>
+    <button class="btn btn-ghost btn-sm" id="btnExportar">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      <span class="label-hide">Exportar</span>
+    </button>
+    <button class="btn btn-ghost btn-sm" id="btnImportar">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg>
+      <span class="label-hide">Importar</span>
+    </button>
+    <button class="btn btn-secondary btn-sm" id="btnGuardar">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      <span class="label-hide">Guardar</span>
+    </button>
+    <button class="btn btn-secondary btn-sm" id="btnEnviarPortal" title="Crear proyecto y fichas en el portal">Enviar al portal</button>
+    <button class="btn btn-primary btn-sm" id="btnImprimir">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      PDF
+    </button>
+
+    <button class="theme-toggle" id="themeToggle" aria-label="Cambiar tema">
+      <svg class="icon icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg class="icon icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- ============================================================ MAIN -->
+<main class="tarifario-main">
+
+  <div class="catalog-area" id="catalog-area">
+    <div class="catalog-intro">
+      <h1>Servicios y precios</h1>
+      <p>Elige un servicio para añadirlo a la sección activa de tu cotización.</p>
+      <input class="input catalog-search" id="catalogSearch" type="search" placeholder="Buscar servicio o categoría…" aria-label="Buscar servicios" />
+    </div>
+    <div class="catalogo" id="catalogo"></div>
+  </div>
+
+  <aside class="cotizacion">
+    <div class="cot-head">
+      <svg class="icon" viewBox="0 0 24 24" style="color:var(--text-muted)"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <div class="cot-heading"><span class="cot-title">Tu cotización</span><p class="cot-subtitle">Organiza el plan y revisa el total.</p></div>
+      <div class="spacer" style="flex:1"></div>
+      <span class="badge" id="badgeCount">0 ítems</span>
+    </div>
+    <a class="btn btn-secondary btn-sm catalog-jump" href="#catalog-area">Añadir servicio del catálogo ↓</a>
+
+    <div class="cot-body">
+
+      <div class="meta-fields">
+        <div class="field field-full">
+          <label class="field-label">Título del documento</label>
+          <input class="input" type="text" id="titulo" placeholder="Propuesta y plan de contenido" />
+        </div>
+
+<div class="field">
+  <label class="field-label">Cliente</label>
+  <div class="client-controls">
+    <select class="select" id="clienteSelect">
+      <option value="">Cargando clientes…</option>
+    </select>
+    <!-- Crear cliente -->
+    <button class="btn btn-secondary btn-sm" id="btnNewCliente" title="Crear nuevo cliente" style="padding: 0 10px;">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <!-- BOTÓN PARA CARGAR PLAN -->
+    <button class="btn btn-secondary btn-sm" id="btnLoadPlan" title="Cargar plan guardado" style="padding: 0 10px;">
+      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+  </div>
+  <small class="field-help">Los planes guardados pertenecen al cliente seleccionado.</small>
+</div>
+
+        <div class="field">
+          <label class="field-label">Fecha</label>
+          <input class="input" type="date" id="fecha" />
+        </div>
+      </div>
+
+      <div class="cot-section">
+
+<div class="seciones-head">
+  <span class="field-label" style="margin:0">Secciones</span>
+  <div style="display:flex;gap:4px">
+    <button class="btn btn-ghost btn-sm" id="btnCustom" style="height:22px;padding:0 8px;font-size:11.5px">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M12 5v14M5 12h14"/></svg>
+      Ítem
+    </button>
+    <button class="btn btn-ghost btn-sm" id="btnAddSeccion" style="height:22px;padding:0 8px;font-size:11.5px">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M12 5v14M5 12h14"/></svg>
+      Sección
+    </button>
+  </div>
+</div>
+        
+        <div class="seciones-list" id="seccionesList"></div>
+
+      </div>
+
+      <div class="totales">
+        <div class="l">
+          <span>Subtotal</span>
+          <span id="subtotal">$0.00</span>
+        </div>
+        <div class="disc-row">
+          <span>Descuento general</span>
+          <div style="display:flex;align-items:center;gap:2px">
+            <input class="disc-input" type="number" id="descuento" min="0" max="100" step="1" value="0" />
+            <span class="disc-suffix">%</span>
+          </div>
+        </div>
+        <div class="l big">
+          <span>Total</span>
+          <span id="total">$0.00</span>
+        </div>
+      </div>
+
+      <div class="field cot-section">
+        <label class="field-label">Notas y condiciones</label>
+        <textarea class="textarea" id="notas" placeholder="Anticipo 50%. 2 rondas de cambios incluidas. Entrega en 5 días hábiles." style="min-height:70px"></textarea>
+      </div>
+
+      <!-- Personalización del PDF -->
+      <details class="secondary-details">
+        <summary>Opciones del PDF</summary>
+      <div class="pdf-custom">
+        <div class="pdf-custom-head">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--text-subtle)"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3 0 5.5-2.5 5.5-5.5C21.5 6 17.5 2 12 2z"/></svg>
+          <span class="pch-title">Personalización del PDF</span>
+        </div>
+
+        <div class="pdf-fields">
+          <span class="mini-label">Mostrar en el PDF</span>
+          <div class="chips-row" id="pdfFieldToggles"></div>
+        </div>
+      </div>
+      </details>
+
+    </div>
+  </aside>
+
+</main>
+
+<!-- Modal reutilizable -->
+<div class="modal" id="appModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 class="modal-title" id="modalTitle"></h3>
+      <button class="modal-x" data-close aria-label="Cerrar">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="modal-body" id="modalBody"></p>
+    <div class="modal-input" id="modalInputWrap" hidden>
+      <input class="input" id="modalInput" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close id="modalCancel">Cancelar</button>
+      <button class="btn btn-primary" id="modalConfirm">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<!-- Modal Cargar Planes Nube -->
+<div class="modal" id="loadPlanModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 class="modal-title">Cargar Plan de la Nube</h3>
+      <button class="modal-x" data-close aria-label="Cerrar">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="modal-body">Selecciona un plan guardado anteriormente para este cliente.</p>
+    <div class="saved-list" id="loadPlanList" style="max-height: 300px; overflow-y: auto;">
+      <!-- Dinámico -->
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vista previa antes de crear el proyecto y las fichas en el portal -->
+<div class="modal" id="portalSyncModal" role="dialog" aria-modal="true" aria-labelledby="portalSyncTitle">
+  <div class="modal-backdrop" data-portal-close></div>
+  <div class="modal-panel portal-sync-panel">
+    <div class="modal-head"><h3 class="modal-title" id="portalSyncTitle">Enviar propuesta al portal</h3>
+      <button class="modal-x" data-portal-close aria-label="Cerrar">×</button></div>
+    <p class="modal-body">Se creará un proyecto nuevo con las fichas seleccionadas. Los proyectos y publicaciones anteriores quedarán intactos.</p>
+    <div class="field"><label class="field-label" for="portalTarget">Cliente del portal</label><select class="select" id="portalTarget"><option value="">Conectando…</option></select></div>
+    <div class="field"><label class="field-label" for="portalProjectName">Nombre del proyecto nuevo</label><input class="input" id="portalProjectName" maxlength="80" required></div>
+    <div class="portal-sync-fields">
+      <div class="field"><label class="field-label" for="portalStart">Primera fecha</label><input class="input" type="date" id="portalStart"></div>
+      <div class="field"><label class="field-label" for="portalSpacing">Días entre fichas</label><input class="input" type="number" id="portalSpacing" min="0" max="60" step="1" value="0"></div>
+    </div>
+    <p class="portal-sync-status" id="portalSyncStatus" role="status"></p>
+    <div class="portal-sync-list" id="portalSyncList"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" data-portal-close>Cancelar</button><button class="btn btn-primary" id="portalSyncConfirm" disabled>Crear proyecto y fichas</button></div>
+  </div>
+</div>
+
+<div class="toast-host" id="toastHost"></div>
+
+<script src="assets/utils.js"></script>
+
+<script src="assets/firebase.js"></script>
+<script src="assets/cloud.js"></script>
+<script src="assets/studio-access.js"></script>
+<script>
+/* ============================================================
+   TARIFARIO CONECTADO A FIREBASE
+   ============================================================ */
+
+const LOGO_URL = "logo.png";
+
+const SERVICIOS = [
+  { id:"h-operativa", cat:"Tarifas por hora", nombre:"Hora operativa base", desc:"Para presupuestos a medida.", precio:5, unidad:"hora" },
+  { id:"h-extra", cat:"Tarifas por hora", nombre:"Hora de trabajo extra", desc:"Cambios estructurales.", precio:10, unidad:"hora" },
+  { id:"h-grabacion", cat:"Tarifas por hora", nombre:"Hora de grabación", desc:"Cobertura presencial.", precio:10, unidad:"hora" },
+  { id:"h-asesoria", cat:"Tarifas por hora", nombre:"Asesoría de marca", desc:"Reunión estratégica.", precio:15, unidad:"hora" },
+  { id:"d-post", cat:"Diseño Gráfico", nombre:"Post estático", desc:"Pieza única para feed.", precio:5, unidad:"pieza" },
+  { id:"d-historia", cat:"Diseño Gráfico", nombre:"Historia estática", desc:"Pieza para historias.", precio:4, unidad:"pieza" },
+  { id:"d-carrusel-basico", cat:"Diseño Gráfico", nombre:"Carrusel Básico", desc:"Hasta 5 slides.", precio:10, unidad:"carrusel" },
+  { id:"d-carrusel-ext", cat:"Diseño Gráfico", nombre:"Carrusel Extendido", desc:"De 6 a 10 slides.", precio:15, unidad:"carrusel" },
+  { id:"d-impresion", cat:"Diseño Gráfico", nombre:"Diseño para impresión", desc:"Flyer, pendón.", precioMin:30, precioMax:80, unidad:"pieza" },
+  { id:"d-highlights", cat:"Diseño Gráfico", nombre:"Portadas Highlights", desc:"Pack de 5.", precio:15, unidad:"pack" },
+  { id:"v-reel-basico", cat:"Edición Audiovisual", nombre:"Reel Básico", desc:"Máx 30 s.", precio:15, unidad:"video" },
+  { id:"v-reel-pro", cat:"Edición Audiovisual", nombre:"Reel Pro", desc:"Máx 60 s.", precio:20, unidad:"video" },
+  { id:"v-logo-anim", cat:"Edición Audiovisual", nombre:"Animación de Logo", desc:"Motion graphics.", precioMin:30, precioMax:60, unidad:"animación" },
+  { id:"3d-producto", cat:"Especialidad 3D", nombre:"Render 3D Producto", desc:"3 vistas 4K.", precioMin:60, precioMax:80, unidad:"render" },
+  { id:"3d-arq", cat:"Especialidad 3D", nombre:"Render Arquitectónico", desc:"Por escena.", precioMin:120, precioMax:180, unidad:"escena" },
+  { id:"p-esencial", cat:"Paquetes Redes", nombre:"Plan Esencial", desc:"8 estáticos, 4 Reels, 1 grabación.", precio:140, unidad:"mes" },
+  { id:"p-pro", cat:"Paquetes Redes", nombre:"Plan Pro", desc:"10 estáticos, 6 Reels, 2 grabaciones.", precio:220, unidad:"mes" },
+  { id:"p-premium", cat:"Paquetes Redes", nombre:"Plan Premium", desc:"12 estáticos, 8 Reels, 2 grabaciones.", precio:330, unidad:"mes" },
+  { id:"b-express", cat:"Identidad Visual", nombre:"Logo Express", desc:"2 propuestas, vectores.", precio:40, unidad:"proyecto" },
+  { id:"b-pro", cat:"Identidad Visual", nombre:"Logo Pro", desc:"3 propuestas, manual básico.", precio:100, unidad:"proyecto" },
+  { id:"b-elite", cat:"Identidad Visual", nombre:"Identidad Elite", desc:"Manual completo, animación.", precio:300, unidad:"proyecto" },
+];
+
+const EMPRESA = {
+  nombre: 'Ae Project', tld: '.studio', tagline: 'Diseño · Contenido · Dirección visual',
+  email: 'aeproject.ve@gmail.com', web: '@aeproject.ve', telefono: '+58 424 722 6700', validez: '15 días',
+};
+
+const PDF_FIELDS = [
+  { id: "cliente", label: "Cliente" },
+  { id: "fecha",   label: "Fecha" },
+  { id: "validez", label: "Validez" },
+];
+
+// ESTADO
+const LS_KEY = "tarifario-cotizador-v4";
+let state = {
+  clienteId: "", // ID de Firestore
+  planId: "",    // ID del Plan en Firestore
+  titulo: "",
+  cliente: "",   // Nombre visual
+  fecha: today(),
+  descuento: 0,
+  notas: "",
+  secciones: [],
+  pdfFields: { cliente: true, fecha: true, validez: true },
+};
+let clientesCache = [];
+
+function newSectionId() { return "sec_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6); }
+function emptySection(titulo) { return { id: newSectionId(), titulo: titulo || "", items: [] }; }
+
+// Recuperación automática de la cotización en curso. Los planes se guardan en Firestore.
+function saveLocal() { store.set(LS_KEY, state); }
+function loadLocal() {
+  let saved = store.get(LS_KEY);
+  if (saved) state = { ...state, ...saved };
+  delete state.guardadas; // Limpia la antigua lista local de planes.
+  if (!state.fecha) state.fecha = today();
+  if (!Array.isArray(state.secciones) || state.secciones.length === 0) {
+    state.secciones = [emptySection()];
+  }
+}
+
+/* ============================================================
+   CONEXIÓN FIREBASE & CLIENTES
+   ============================================================ */
+async function loadClientes() {
+  const select = $('#clienteSelect');
+  try {
+    if (window.FB && window.cloud) { await FB.ready; }
+    const clientes = await cloud.list('clientes');
+    clientesCache = clientes;
+    
+    const knownId = clientes.some(c => c.id === state.clienteId) ? state.clienteId : '';
+    select.innerHTML = '<option value="">Seleccionar cliente…</option>' +
+      clientes.map(c => '<option value="' + escapeHTML(c.id) + '">' + escapeHTML(c.nombre || c.id) + '</option>').join('');
+    select.value = knownId;
+
+  } catch (e) {
+    console.warn("Error cargando clientes:", e);
+    select.innerHTML = `<option value="">Error de conexión</option>`;
+  }
+}
+
+async function loadPlanFromCloud() {
+  const clienteId = $('#clienteSelect').value;
+  if (!clienteId) { toast("Selecciona un cliente", "Elige uno de la lista primero.", "danger"); return; }
+
+  const listEl = $('#loadPlanList');
+  listEl.innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-subtle)">Buscando planes…</div>`;
+  $('#loadPlanModal').classList.add('on');
+
+  try {
+    const planes = await cloud.list(`clientes/${clienteId}/planes`);
+    if (planes.length === 0) {
+      listEl.innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-subtle)">No hay planes guardados para este cliente.</div>`;
+      return;
+    }
+    
+    listEl.innerHTML = planes.map(p => `
+      <div class="saved-item" style="cursor:pointer; margin-bottom:8px" data-load-plan="${p.id}">
+        <span class="si-name">${escapeHTML(p.titulo || 'Sin título')} - $${p.total || 0}</span>
+        <span class="si-date">${formatDate(p.fecha || today())}</span>
+      </div>
+    `).join('');
+
+$$('[data-load-plan]').forEach(btn => {
+  btn.onclick = async () => {
+    const planId = btn.dataset.loadPlan;
+    const plan = planes.find(x => x.id === planId);
+    if (!plan) return;
+
+    state.secciones = Array.isArray(plan.secciones) ? plan.secciones : [emptySection()];
+
+    state.clienteId = clienteId;
+    state.cliente = clientesCache.find(c => c.id === clienteId)?.nombre || "";
+    state.planId = plan.id;
+    state.titulo = plan.titulo || "";
+    state.fecha = plan.fecha || today();
+    state.descuento = plan.descuento || 0;
+    state.notas = plan.notas || "";
+    
+    // Refrescar UI
+    $('#titulo').value = state.titulo;
+    $('#fecha').value = state.fecha;
+    $('#descuento').value = state.descuento;
+    $('#notas').value = state.notas;
+    if (!Array.isArray(state.secciones) || state.secciones.length === 0) {
+      state.secciones = [emptySection()];
+    }
+    ensureActive();
+    renderCotizacion();
+    $('#loadPlanModal').classList.remove('on');
+    saveLocal();
+    toast("Plan cargado", "", "success");
+  };
+});
+
+  } catch (e) {
+    listEl.innerHTML = `<div style="color:red;font-size:12px">Error al cargar planes.</div>`;
+  }
+}
+
+async function guardarCotizacionNube() {
+  const clienteId = $('#clienteSelect').value;
+  if (!clienteId) { 
+    toast("Falta el cliente", "Selecciona un cliente para guardar en la nube.", "danger"); 
+    return; 
+  }
+
+  const totalItems = state.secciones.reduce((a, s) => a + s.items.length, 0);
+  if (totalItems === 0) { toast('Nada que guardar', 'Añade al menos un ítem.', 'danger'); return; }
+
+  const def = (state.titulo || 'Plan de Contenido') + ' · ' + state.fecha;
+  Modal.open({
+    title: 'Guardar Plan en la Nube',
+    body: 'Ponle un nombre para identificarlo después.',
+    input: true,
+    placeholder: 'Ej. Plan Esencial · Octubre 2026',
+    defaultValue: def,
+    confirmLabel: 'Guardar',
+    onConfirm: async (nombre) => {
+      if (!nombre) { toast('Nombre requerido', '', 'danger'); return false; }
+      
+      const planId = state.planId || 'plan_' + Date.now();
+      const payload = {
+        titulo: nombre,
+        fecha: state.fecha,
+        descuento: state.descuento,
+        notas: state.notas,
+        secciones: state.secciones,
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        toast("Guardando...", "Sincronizando con la nube.", "info");
+        await cloud.save(`clientes/${clienteId}/planes/${planId}`, payload, {requireRemote:true});
+        state.planId = planId;
+        state.titulo = nombre;
+        $('#titulo').value = nombre;
+        toast('Plan guardado', 'Guardado en la biblioteca de planes de Tarifario.', 'success');
+      } catch(e) {
+        toast('Error de conexión', 'No se pudo guardar en la nube.', 'danger');
+      }
+    }
+  });
+}
+
+/* ============================================================
+   LÓGICA UI Y CÁLCULOS
+   ============================================================ */
+const servicio = id => SERVICIOS.find(s => s.id === id);
+const precioBase = s => s.precio != null ? s.precio : s.precioMin;
+const secById = id => state.secciones.find(s => s.id === id);
+let activeSectionId = null;
+
+function ensureActive() {
+  if (!secById(activeSectionId)) activeSectionId = state.secciones[0] ? state.secciones[0].id : null;
+}
+
+const Modal = (() => {
+  const el = () => $('#appModal');
+  let onConfirmCb = null;
+  let keyHandler = null;
+
+  function open({ title, body, input, placeholder, defaultValue, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = false, onConfirm }) {
+    $('#modalTitle').textContent = title || '';
+    const bodyEl = $('#modalBody');
+    bodyEl.textContent = body || '';
+    bodyEl.hidden = !body;
+    const inputWrap = $('#modalInputWrap');
+    const inputEl = $('#modalInput');
+    if (input) {
+      inputWrap.hidden = false; inputEl.placeholder = placeholder || ''; inputEl.value = defaultValue || ''; inputEl.type = 'text';
+    } else { inputWrap.hidden = true; inputEl.value = ''; }
+    const confirmBtn = $('#modalConfirm');
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    $('#modalCancel').textContent = cancelLabel;
+    onConfirmCb = onConfirm;
+    el().classList.add('on');
+    setTimeout(() => { if (input) { inputEl.focus(); inputEl.select(); } else confirmBtn.focus(); }, 60);
+    keyHandler = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'Enter') { if (e.target && e.target.id === 'modalCancel') return; e.preventDefault(); triggerConfirm(); }
+    };
+    document.addEventListener('keydown', keyHandler);
+  }
+
+  function triggerConfirm() {
+    const hasInput = !$('#modalInputWrap').hidden;
+    const value = hasInput ? $('#modalInput').value.trim() : null;
+    const result = onConfirmCb ? onConfirmCb(value) : true;
+    if (result !== false) close();
+  }
+
+  function close() {
+    el().classList.remove('on');
+    onConfirmCb = null;
+    if (keyHandler) document.removeEventListener('keydown', keyHandler);
+    keyHandler = null;
+  }
+
+  function init() {
+    el().querySelectorAll('[data-close]').forEach(n => n.addEventListener('click', close));
+    $('#modalConfirm').addEventListener('click', triggerConfirm);
+    $('#loadPlanModal').querySelectorAll('[data-close]').forEach(n => n.addEventListener('click', () => $('#loadPlanModal').classList.remove('on')));
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#loadPlanModal').classList.contains('on')) $('#loadPlanModal').classList.remove('on'); });
+  }
+  return { open, close, init };
+})();
+
+function toast(title, desc = '', variant = 'brand') {
+  const icons = {
+    brand: '<svg class="icon toast-icon" viewBox="0 0 24 24"><path d="M12 2v6l4 2"/><path d="M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0z"/></svg>',
+    success: '<svg class="icon toast-icon" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    danger: '<svg class="icon toast-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
+    info: '<svg class="icon toast-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
+  };
+  const el = document.createElement('div');
+  el.className = `toast ${variant}`;
+  el.innerHTML = `${icons[variant] || icons.info}<div style="flex:1"><div class="toast-title">${escapeHTML(title)}</div>${desc ? `<div class="toast-desc">${escapeHTML(desc)}</div>` : ''}</div><button class="toast-close"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>`;
+  el.querySelector('.toast-close').addEventListener('click', () => el.remove());
+  $('#toastHost').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 3600);
+}
+
+function autoResize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+
+function renderPdfFieldToggles() {
+  const el = $("#pdfFieldToggles");
+  if (!el) return;
+  el.innerHTML = PDF_FIELDS.map(f => `<button class="filter-chip ${state.pdfFields[f.id] ? "active" : ""}" data-pdf-field="${f.id}">${escapeHTML(f.label)}</button>`).join("");
+  $$("[data-pdf-field]").forEach(b => b.addEventListener("click", () => {
+    const id = b.dataset.pdfField; state.pdfFields[id] = !state.pdfFields[id]; saveLocal(); renderPdfFieldToggles();
+  }));
+}
+
+function renderCatalogo() {
+  const groups = {};
+  const query = ($('#catalogSearch')?.value || '').trim().toLocaleLowerCase('es');
+  SERVICIOS.filter(s => !query || `${s.nombre} ${s.cat} ${s.desc || ''}`.toLocaleLowerCase('es').includes(query))
+    .forEach(s => { (groups[s.cat] = groups[s.cat] || []).push(s); });
+  $('#catalogo').innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([cat, list]) => `
+    <section class="cat-block">
+      <div class="cat-head"><span class="cat-name">${escapeHTML(cat)}</span><span class="cat-rule"></span><span class="cat-count">${list.length}</span></div>
+      <div class="serv-grid">
+        ${list.map(s => {
+          const hasRange = s.precioMin != null;
+          const priceMain = hasRange ? fmt(s.precioMin) : fmt(s.precio);
+          const pricePrefix = hasRange ? 'Desde ' : '';
+          const rangeHTML = hasRange ? `<div class="serv-range">${fmt(s.precioMin)} – ${fmt(s.precioMax)}</div>` : '';
+          return `<button class="serv" data-add="${s.id}">
+              <div class="serv-name">${escapeHTML(s.nombre)}</div>
+              ${s.desc ? `<div class="serv-desc">${escapeHTML(s.desc)}</div>` : ''}
+              <div class="serv-foot"><span class="serv-price">${pricePrefix}${priceMain}<small>/ ${escapeHTML(s.unidad)}</small></span></div>${rangeHTML}
+            </button>`;
+        }).join('')}
+      </div>
+    </section>
+  `).join('') : '<div class="catalog-empty">No hay servicios que coincidan con la búsqueda.</div>';
+  $$('[data-add]').forEach(el => { el.addEventListener('click', () => addServicioToActive(el.dataset.add)); });
+}
+
+function renderCotizacion() {
+  $('#titulo').value = state.titulo;
+  $('#fecha').value = state.fecha;
+  $('#descuento').value = state.descuento;
+  $('#notas').value = state.notas;
+  const totalItems = state.secciones.reduce((a, s) => a + s.items.length, 0);
+  $('#badgeCount').textContent = `${totalItems} ${totalItems === 1 ? 'ítem' : 'ítems'}`;
+  renderSecciones(); updateTotales();
+}
+
+function renderSecciones() {
+  ensureActive();
+  const list = $('#seccionesList');
+  if (!list) return;
+  list.innerHTML = state.secciones.map((sec, idx) => {
+    const subtotal = sec.items.reduce((a, it) => a + (Number(it.cantidad) || 0) * (Number(it.precio) || 0), 0);
+    const isActive = sec.id === activeSectionId;
+    const itemsHTML = sec.items.length === 0 ? `<div class="sec-empty">Sin ítems.<br>Haz clic en un servicio del catálogo para añadirlo aquí.</div>` : `<div class="sec-items">${sec.items.map((it, i) => itemHTML(it, idx, i)).join('')}</div>`;
+    return `<div class="sec-block ${isActive ? 'active' : ''}" data-sec-id="${sec.id}">
+        <div class="sec-block-head">
+          <span class="sec-num">${idx + 1}</span>
+          <input class="sec-title-input" type="text" data-sec-title="${sec.id}" value="${escapeHTML(sec.titulo)}" placeholder="Sin título" />
+          <button class="sec-del" data-sec-del="${sec.id}"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>${itemsHTML}
+        <div class="sec-subtotal"><span>Subtotal</span><strong>${fmt(subtotal)}</strong></div>
+      </div>`;
+  }).join('');
+  $$('[data-sec-id]').forEach(el => el.addEventListener('click', (e) => {
+    if (e.target.closest('input, textarea, button')) return;
+    activeSectionId = el.dataset.secId; renderSecciones();
+  }));
+  $$('[data-sec-title]').forEach(inp => inp.addEventListener('input', () => {
+    const s = secById(inp.dataset.secTitle); if (!s) return; s.titulo = inp.value; saveLocal();
+  }));
+  $$('[data-sec-del]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); removeSection(b.dataset.secDel); }));
+  bindItemEvents();
+}
+
+function itemHTML(it, secIdx, itemIdx) {
+  const sub = (Number(it.cantidad) || 0) * (Number(it.precio) || 0);
+  const step = it.unidad === 'hora' ? '0.5' : '1';
+  const min = it.unidad === 'hora' ? '0.5' : '1';
+  const nameHTML = it.custom ? `<input type="text" data-name="${secIdx}:${itemIdx}" value="${escapeHTML(it.nombre)}" placeholder="Nombre del servicio" />` : escapeHTML(it.nombre);
+  const hint = it.rango ? `<div class="item-hint">Rango: ${fmt(it.rango[0])} – ${fmt(it.rango[1])}</div>` : '';
+  const unitShort = (it.unidad || '').slice(0, 3);
+  return `<div class="item" data-item="${secIdx}:${itemIdx}">
+      <div class="item-name">${nameHTML}</div>
+      <button class="item-remove" data-remove="${secIdx}:${itemIdx}"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <textarea class="item-desc" data-desc="${secIdx}:${itemIdx}" rows="1" placeholder="Descripción…">${escapeHTML(it.descripcion || '')}</textarea>
+      <div class="item-row">
+        <div class="qty-suffix" data-unit="${escapeHTML(unitShort)}"><input type="number" data-cant="${secIdx}:${itemIdx}" value="${it.cantidad}" min="${min}" step="${step}" /></div>
+        <input type="number" data-precio="${secIdx}:${itemIdx}" value="${it.precio}" min="0" step="0.01" />
+        <span class="item-sub">${fmt(sub)}</span>
+      </div>${hint}
+    </div>`;
+}
+
+function bindItemEvents() {
+  $$('[data-remove]').forEach(b => b.addEventListener('click', () => {
+    const [si, ii] = b.dataset.remove.split(':').map(Number);
+    const sec = state.secciones[si]; if (!sec) return; sec.items.splice(ii, 1); saveLocal(); renderCotizacion();
+  }));
+  const updateLine = (inp) => {
+    const [si, ii] = inp.dataset.cant.split(':').map(Number);
+    const sec = state.secciones[si]; if (!sec) return;
+    sec.items[ii].cantidad = inp.value === '' ? 0 : Number(inp.value);
+    saveLocal();
+    const item = inp.closest('.item');
+    const sub = (Number(sec.items[ii].cantidad) || 0) * (Number(sec.items[ii].precio) || 0);
+    if (item) item.querySelector('.item-sub').textContent = fmt(sub);
+    const secBlock = inp.closest('.sec-block');
+    if (secBlock) {
+      const subSec = sec.items.reduce((a, x) => a + (Number(x.cantidad) || 0) * (Number(x.precio) || 0), 0);
+      const subEl = secBlock.querySelector('.sec-subtotal strong'); if (subEl) subEl.textContent = fmt(subSec);
+    }
+    updateTotales();
+  };
+  $$('[data-cant]').forEach(inp => inp.addEventListener('input', () => updateLine(inp)));
+  $$('[data-precio]').forEach(inp => inp.addEventListener('input', () => {
+    const [si, ii] = inp.dataset.precio.split(':').map(Number);
+    const sec = state.secciones[si]; if (!sec) return;
+    sec.items[ii].precio = inp.value === '' ? 0 : Number(inp.value);
+    saveLocal(); updateLine(inp);
+  }));
+  $$('[data-name]').forEach(inp => inp.addEventListener('input', () => {
+    const [si, ii] = inp.dataset.name.split(':').map(Number);
+    const sec = state.secciones[si]; if (!sec) return; sec.items[ii].nombre = inp.value; saveLocal();
+  }));
+  $$('[data-desc]').forEach(ta => {
+    autoResize(ta);
+    ta.addEventListener('input', () => {
+      const [si, ii] = ta.dataset.desc.split(':').map(Number);
+      const sec = state.secciones[si]; if (!sec) return; sec.items[ii].descripcion = ta.value; saveLocal(); autoResize(ta);
+    });
+  });
+}
+
+function updateTotales() {
+  const sub = state.secciones.reduce((a, sec) => a + sec.items.reduce((b, it) => b + (Number(it.cantidad) || 0) * (Number(it.precio) || 0), 0), 0);
+  const d = Math.min(100, Math.max(0, Number(state.descuento) || 0));
+  const total = sub * (1 - d / 100);
+  $('#subtotal').textContent = fmt(sub); $('#total').textContent = fmt(total);
+}
+
+function addSection() {
+  const sec = emptySection(); state.secciones.push(sec); activeSectionId = sec.id; saveLocal(); renderCotizacion();
+  setTimeout(() => { const inp = $(`[data-sec-title="${sec.id}"]`); if (inp) inp.focus(); }, 50);
+}
+
+function removeSection(id) {
+  if (state.secciones.length === 1) {
+    const sec = secById(id); if (!sec) return;
+    if (sec.items.length === 0 && !sec.titulo) return;
+    Modal.open({ title: 'Vaciar sección', body: 'Solo queda una sección. Se vaciará su contenido.', confirmLabel: 'Vaciar', danger: true, onConfirm: () => { sec.items = []; sec.titulo = ""; saveLocal(); renderCotizacion(); toast('Sección vaciada', '', 'info'); } });
+    return;
+  }
+  const sec = secById(id); if (!sec) return;
+  Modal.open({ title: 'Eliminar sección', body: `Se eliminará "${sec.titulo || 'Sección sin título'}" con sus ${sec.items.length} ítem${sec.items.length === 1 ? '' : 's'}.`, confirmLabel: 'Eliminar', danger: true, onConfirm: () => {
+    state.secciones = state.secciones.filter(s => s.id !== id);
+    if (activeSectionId === id) activeSectionId = state.secciones[0].id;
+    saveLocal(); renderCotizacion(); toast('Sección eliminada', '', 'info');
+  }});
+}
+
+function addServicioToActive(id) {
+  const s = servicio(id); if (!s) return;
+  ensureActive(); const sec = secById(activeSectionId); if (!sec) return;
+  sec.items.push({ sid: id, nombre: s.nombre, descripcion: s.desc || '', cantidad: 1, precio: precioBase(s), unidad: s.unidad, rango: s.precioMin != null ? [s.precioMin, s.precioMax] : null });
+  saveLocal(); renderCotizacion();
+}
+
+function nuevaCotizacion() {
+  const hasContent = state.secciones.some(s => s.items.length > 0 || s.titulo) || state.titulo || state.clienteId;
+  if (!hasContent) { resetState(); return; }
+  Modal.open({ title: 'Empezar nueva cotización', body: 'Se perderán los cambios no guardados.', confirmLabel: 'Empezar nueva', danger: true, onConfirm: () => { resetState(); toast('Cotización nueva', 'Lista para empezar.', 'success'); } });
+}
+
+function vaciarCotizacion() {
+  const isEmpty = state.secciones.every(s => s.items.length === 0 && !s.titulo) && !state.clienteId && !state.titulo && !state.notas;
+  if (isEmpty) return;
+  Modal.open({ title: 'Vaciar cotización', body: 'Se eliminarán todas las secciones y ítems.', confirmLabel: 'Vaciar', danger: true, onConfirm: () => { resetState(); toast('Cotización vaciada', '', 'info'); } });
+}
+
+function resetState() {
+  state.titulo = ''; state.cliente = ''; state.clienteId = ''; state.planId = ''; state.notas = ''; state.descuento = 0; state.fecha = today();
+  state.secciones = [emptySection()]; activeSectionId = state.secciones[0].id;
+  $('#clienteSelect').value = ''; saveLocal(); renderCotizacion();
+}
+
+function buildPrintArea() {
+  const sub = state.secciones.reduce((a, sec) => a + sec.items.reduce((b, it) => b + (Number(it.cantidad) || 0) * (Number(it.precio) || 0), 0), 0);
+  const d = Math.min(100, Math.max(0, Number(state.descuento) || 0));
+  const total = sub * (1 - d / 100);
+  const multipleSections = state.secciones.length > 1;
+  const sectionsHTML = state.secciones.map(sec => {
+    const rows = sec.items.map(it => {
+      const cant = Number(it.cantidad) || 0; const p = Number(it.precio) || 0; const lin = cant * p;
+      let priceHTML; if (p === 0) priceHTML = `<span class="incluido">Incluido</span>`; else if (cant > 1) priceHTML = `${fmt(lin)}<small>${cant} × ${fmt(p)}</small>`; else priceHTML = fmt(lin);
+      return `<tr><td class="c-name">${escapeHTML(it.nombre)}</td><td class="c-desc">${it.descripcion ? escapeHTML(it.descripcion) : ''}</td><td class="c-price num">${priceHTML}</td></tr>`;
+    }).join('');
+    const secSubtotal = sec.items.reduce((a, it) => a + (Number(it.cantidad) || 0) * (Number(it.precio) || 0), 0);
+    return `<div class="print-section">${sec.titulo ? `<h2 class="print-section-title">${escapeHTML(sec.titulo)}</h2>` : ''}<table class="print-table"><thead><tr><th>Concepto</th><th>Descripción</th><th class="num">Precio</th></tr></thead><tbody>${rows || `<tr><td colspan="3" style="color:#999;padding:20px 0">Sin ítems.</td></tr>`}</tbody></table>${multipleSections ? `<div class="print-section-subtotal"><span class="lbl">Subtotal sección</span><span class="val">${fmt(secSubtotal)}</span></div>` : ''}</div>`;
+  }).join('');
+
+  const descLine = d > 0 ? `<div class="l"><span>Descuento (${d}%)</span><span>− ${fmt(sub - total)}</span></div>` : '';
+  const brandMark = `<div class="print-brand-box"><img src="${LOGO_URL}" alt="Logo" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'pbb-text\\'>Ae</span>'" /></div>`;
+
+  const metaRows = [];
+  if (state.pdfFields.cliente && state.cliente) metaRows.push(`<div class="row"><span class="k">Cliente</span><span class="v">${escapeHTML(state.cliente)}</span></div>`);
+  if (state.pdfFields.validez && EMPRESA.validez) metaRows.push(`<div class="row"><span class="k">Validez</span><span class="v">${escapeHTML(EMPRESA.validez)}</span></div>`);
+  const metaHTML = metaRows.length > 0 ? `<div class="print-meta">${metaRows.join('')}</div>` : '';
+  
+  const waLink = EMPRESA.telefono.replace(/[^0-9]/g, '');
+
+  $('#printArea').innerHTML = `
+    <div class="print-doc">
+      <header class="print-header">
+        <div class="print-brand">${brandMark}<div><div class="print-brand-name">${escapeHTML(EMPRESA.nombre)} <span>${escapeHTML(EMPRESA.tld)}</span></div><div class="print-brand-tag">${escapeHTML(EMPRESA.tagline)}</div></div></div>
+        <div class="print-contact">
+          <div><a href="mailto:${EMPRESA.email}">${EMPRESA.email}</a></div>
+          <div><a href="https://instagram.com/${EMPRESA.web.replace('@', '')}" target="_blank">${EMPRESA.web}</a></div>
+          <div><a href="https://wa.me/${waLink}" target="_blank">${EMPRESA.telefono}</a></div>
+        </div>
+      </header>
+      <div class="print-title-block"><div class="print-eyebrow">Cotización</div><h1 class="print-title">${escapeHTML(state.titulo || 'Propuesta de servicios')}</h1></div>
+      ${metaHTML}
+      <div class="print-sections">${sectionsHTML}</div>
+      <div class="print-totals"><div class="l"><span>Subtotal</span><span>${fmt(sub)}</span></div>${descLine}<div class="l big"><span>Total</span><span>${fmt(total)} USD</span></div></div>
+      ${state.notas ? `<div class="print-notes"><strong>Notas y condiciones</strong>${escapeHTML(state.notas)}</div>` : ''}
+      <footer class="print-footer"><span>${escapeHTML(EMPRESA.nombre + EMPRESA.tld)}</span><span>Gracias por la confianza</span></footer>
+    </div>`;
+}
+
+// La propuesta se envía como proyecto NUEVO: cada ítem elegido genera fichas,
+// mientras los servicios internos permanecen fuera del calendario.
+let portalSyncLines = [];
+let portalSyncSource = null;
+let portalSyncNotice = '';
+function proposalFingerprint(plan) {
+  return JSON.stringify({titulo:plan.titulo||'',fecha:plan.fecha||'',descuento:Number(plan.descuento)||0,
+    notas:plan.notas||'',secciones:plan.secciones||[]});
+}
+function closePortalSync() { $('#portalSyncModal').classList.remove('on'); }
+function updatePortalSyncButton() {
+  const target=$('#portalTarget').value;
+  const name=$('#portalProjectName').value.trim();
+  const selected=$$('.portal-sync-row input:checked').length;
+  $('#portalSyncConfirm').disabled=!target||!name||!selected;
+  const selection=selected?`${selected} tipo${selected===1?'':'s'} de ficha seleccionado${selected===1?'':'s'}. Cada unidad creará una ficha.`:'Elige al menos un ítem que deba aparecer en el calendario.';
+  $('#portalSyncStatus').textContent=portalSyncNotice?portalSyncNotice+' '+selection:selection;
+}
+async function openPortalSync() {
+  const clienteId=$('#clienteSelect').value;
+  if(!clienteId||!state.planId){toast('Guarda el plan primero','Selecciona el cliente y guarda esta propuesta en la nube.','danger');return;}
+  const modal=$('#portalSyncModal');
+  modal.classList.add('on');
+  $('#portalTarget').innerHTML='<option value="">Conectando…</option>';
+  $('#portalSyncStatus').textContent='Comprobando el plan guardado…';
+  $('#portalSyncList').innerHTML='';
+  $('#portalSyncConfirm').disabled=true;
+  portalSyncSource=null;
+  portalSyncNotice='';
+  $('#portalStart').value=today();
+  $('#portalSpacing').value='0';
+  try {
+    const saved=await cloud.loadRemote(`clientes/${clienteId}/planes/${state.planId}`);
+    portalSyncSource={clientId:clienteId,planId:state.planId,notes:saved.notas||''};
+    if(proposalFingerprint(saved)!==proposalFingerprint(state))
+      portalSyncNotice='Hay diferencias con la cotización abierta: se enviará la versión guardada en la nube.';
+    const bridge=await import('./assets/tarifario-portal-sync.mjs');
+    const result=await bridge.portalClients(clientesCache.find(c=>c.id===clienteId)?.nombre||state.cliente);
+    if(!modal.classList.contains('on'))return;
+    $('#portalTarget').innerHTML='<option value="">Selecciona el cliente correcto…</option>'+result.clients.map(c=>
+      `<option value="${escapeHTML(c.id)}" ${c.closed?'disabled':''}>${escapeHTML(c.name)}${c.closed?' · panel cerrado':''}</option>`).join('');
+    $('#portalTarget').value=result.suggested||'';
+    $('#portalProjectName').value=(saved.titulo||'Nuevo plan').slice(0,80);
+    portalSyncLines=(saved.secciones||[]).flatMap((section,si)=>(section.items||[]).map((item,ii)=>{
+      const service=SERVICIOS.find(s=>s.id===item.sid);
+      const quantity=Number(item.cantidad);
+      const unitPrice=Number(item.precio)*(1-Math.max(0,Math.min(100,Number(saved.descuento)||0))/100);
+      const valid=Number.isInteger(quantity)&&quantity>=1&&quantity<=100&&item.nombre?.trim()&&Number.isFinite(unitPrice)&&unitPrice>=0;
+      const recommended=valid && (/^d-(post|historia|carrusel|highlights)/.test(item.sid||'')||/^v-reel/.test(item.sid||''));
+      return {key:`${si}:${ii}`,name:String(item.nombre||'').trim(),description:item.descripcion||'',quantity,unitPrice,
+        category:service?.cat||section.titulo||'Personalizado',valid,recommended};
+    }));
+    $('#portalSyncList').innerHTML=portalSyncLines.map(line=>`<label class="portal-sync-row"><input type="checkbox" value="${line.key}" ${line.recommended?'checked':''} ${line.valid?'':'disabled'}><span><strong>${escapeHTML(line.name||'Ítem sin nombre')}</strong>
+      <small>${escapeHTML(line.category)} · ${Number.isFinite(line.quantity)?line.quantity:'?'} unidad${line.quantity===1?'':'es'} · ${fmt(line.unitPrice)} por unidad${line.valid?'':' · No se puede programar esta cantidad'}</small></span></label>`).join('');
+    updatePortalSyncButton();
+  } catch(error) {
+    $('#portalSyncStatus').textContent=error.message||'No se pudo preparar la propuesta.';
+    toast('No se pudo preparar el envío',error.message||'Comprueba la conexión.','danger');
+  }
+}
+async function confirmPortalSync() {
+  const selected=new Set($$('.portal-sync-row input:checked').map(input=>input.value));
+  const lines=portalSyncLines.filter(line=>selected.has(line.key));
+  const target=$('#portalTarget').value;
+  const title=$('#portalProjectName').value.trim();
+  if(!target||!title||!lines.length||!portalSyncSource)return;
+  const button=$('#portalSyncConfirm');button.disabled=true;
+  $('#portalSyncStatus').textContent='Creando el proyecto y las fichas en el portal…';
+  try {
+    const bridge=await import('./assets/tarifario-portal-sync.mjs');
+    const result=await bridge.sendProposal({clientId:target,sourceClientId:portalSyncSource.clientId,planId:portalSyncSource.planId,title,notes:portalSyncSource.notes,
+      startDate:$('#portalStart').value,spacingDays:Number($('#portalSpacing').value)||0,lines});
+    $('#portalSyncStatus').innerHTML=`Proyecto creado con ${result.count} fichas y una factura en borrador. <a href="portal.html">Abrir el portal</a>`;
+    toast('Propuesta enviada',`${result.count} fichas listas para programar.`,'success');
+  } catch(error) {
+    $('#portalSyncStatus').textContent=error.message||'No se pudo enviar la propuesta.';
+    button.disabled=false;
+    toast('No se pudo enviar',error.message||'Comprueba la conexión.','danger');
+  }
+}
+
+// EVENTOS GLOBALES
+$('#titulo').addEventListener('input', e => { state.titulo = e.target.value; saveLocal(); });
+$('#fecha').addEventListener('input', e => { state.fecha = e.target.value; saveLocal(); });
+$('#notas').addEventListener('input', e => { state.notas = e.target.value; saveLocal(); });
+$('#descuento').addEventListener('input', e => { state.descuento = e.target.value === '' ? 0 : Number(e.target.value); saveLocal(); updateTotales(); });
+$('#btnAddSeccion').addEventListener('click', addSection);
+$('#btnNueva').addEventListener('click', nuevaCotizacion);
+$('#btnGuardar').addEventListener('click', guardarCotizacionNube);
+$('#btnEnviarPortal').addEventListener('click', openPortalSync);
+$('#portalSyncConfirm').addEventListener('click', confirmPortalSync);
+$$('[data-portal-close]').forEach(button=>button.addEventListener('click',closePortalSync));
+$('#portalSyncModal').addEventListener('change',event=>{if(event.target.matches('select,input'))updatePortalSyncButton();});
+$('#portalProjectName').addEventListener('input',updatePortalSyncButton);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#portalSyncModal').classList.contains('on'))closePortalSync();});
+$('#btnLoadPlan').addEventListener('click', loadPlanFromCloud);
+$('#clienteSelect').addEventListener('change', e => {
+  const c = clientesCache.find(x => x.id === e.target.value);
+  if(state.clienteId!==e.target.value)state.planId='';
+  state.clienteId=e.target.value;
+  state.cliente=c?.nombre||'';
+  saveLocal();
+});
+
+// 👇 AQUÍ VA EL NUEVO BLOQUE 👇
+// Crear nuevo cliente desde el tarifario
+$('#btnNewCliente').addEventListener('click', () => {
+  Modal.open({
+    title: 'Nuevo Cliente',
+    body: 'Escribe el nombre para crearlo en la nube y empezar a cotizarle de inmediato.',
+    input: true,
+    placeholder: 'Ej. Panadería La Espiga',
+    defaultValue: '',
+    confirmLabel: 'Crear y Seleccionar',
+    onConfirm: async (nombre) => {
+      if (!nombre) { toast('Nombre requerido', '', 'danger'); return false; }
+      
+      const clienteId = 'cli_' + Date.now();
+      const payload = {
+        nombre: nombre,
+        password: '1234', // Contraseña temporal para el portal
+        logoUrl: '',
+        colorMarca: '#FE0557', // Color por defecto
+        contacto: '',
+        createdAt: new Date().toISOString()
+      };
+      
+      try {
+        toast("Creando cliente...", "", "info");
+        await cloud.save(`clientes/${clienteId}`, payload, {requireRemote:true});
+        
+        // Recargar la lista y seleccionar el nuevo
+        await loadClientes(); 
+        $('#clienteSelect').value = clienteId;
+        
+        state.clienteId = clienteId;
+        state.cliente = nombre;
+        
+        toast('Cliente creado', nombre + ' ya está listo.', 'success');
+      } catch (e) {
+        console.error(e);
+        toast('Error al crear', 'Revisa tu conexión a la nube.', 'danger');
+      }
+    }
+  });
+});
+// 👆 FIN DEL NUEVO BLOQUE 👆
+
+$('#btnExportar').addEventListener('click', () => { const filename = (state.cliente || 'cotizacion').replace(/\s+/g, '_').toLowerCase(); exportJSON(state, filename); toast('Exportado', filename + '.json', 'success'); });
+$('#btnImportar').addEventListener('click', () => { importJSON(data => { state = { ...state, ...data }; delete state.guardadas; if (!Array.isArray(state.secciones) || state.secciones.length === 0) state.secciones = [emptySection()]; activeSectionId = state.secciones[0].id; saveLocal(); renderCotizacion(); renderPdfFieldToggles(); toast('Importado', '', 'success'); }); });
+$('#btnImprimir').addEventListener('click', () => { if (state.secciones.reduce((a, s) => a + s.items.length, 0) === 0) { toast('Nada que imprimir', '', 'danger'); return; } buildPrintArea(); requestAnimationFrame(() => window.print()); });
+
+(function () {
+  const KEY = 'ae-theme'; const saved = localStorage.getItem(KEY); const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+  $('#themeToggle').addEventListener('click', () => { const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem(KEY, next); });
+})();
+
+(async () => {
+  Modal.init();
+  loadLocal();
+  await loadClientes();
+  ensureActive();
+  renderCatalogo();
+  $('#catalogSearch').addEventListener('input', renderCatalogo);
+  renderCotizacion();
+  renderPdfFieldToggles();
+})();
+</script>
+
+</body>
+</html>
