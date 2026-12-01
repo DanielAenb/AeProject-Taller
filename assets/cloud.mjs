@@ -89,22 +89,27 @@ export async function comment(id,taskId,c) {
   await setDoc(doc(publicDoc(id),'comments',c.id),{taskId,text:c.text,photos:c.photos,date:c.date,authorRole:'client'});
 }
 const imageConfig=doc(db,'settings','images');
+// Clave compartida de ImgBB para todas las herramientas y clientes del portal.
+// El navegador la utiliza directamente; no depende de datos migrados entre proyectos Firebase.
+const DEFAULT_IMAGE_KEY='f9fb92f002a7223797acfb562f6e5e7f';
 export async function setImageKey(key) { await setDoc(imageConfig,{key}); }
 export async function upload(id,files,ids=[]) {
   if(files.some(f=>!/^image\/(jpeg|png|webp|gif|avif)$/.test(f.type)||!f.size||f.size>8*1024*1024)) throw Error('Usa imágenes de hasta 8 MB.');
-  const key=(await getDoc(imageConfig)).data()?.key;
-  if(!key) throw Error('Configura la clave de ImgBB desde el menú de administración.');
+  let key=DEFAULT_IMAGE_KEY;
+  try { key=(await getDoc(imageConfig)).data()?.key||key; }
+  catch(error) { if(error.code!=='permission-denied') throw error; }
   const refs=[];
   for(const file of files) {
     const form=new FormData(); form.append('image',file); form.append('key',key);
     const res=await fetch('https://api.imgbb.com/1/upload',{method:'POST',body:form});
     const result=await res.json();
-    if(!res.ok||!result.success) throw Error('ImgBB no pudo subir la foto.');
+    if(!res.ok||!result.success) throw Error(result.error?.message||'ImgBB no pudo subir la foto ('+res.status+').');
     const ref={id:ids[refs.length]??crypto.randomUUID(),name:file.name,url:result.data.url};
     const batch=writeBatch(db);
     batch.set(doc(publicDoc(id),'photos',ref.id),{url:ref.url});
     batch.set(doc(publicDoc(id),'media',ref.id),{name:file.name,url:ref.url,deleteUrl:result.data.delete_url});
-    await batch.commit();
+    try { await batch.commit(); }
+    catch(error) { throw Error('ImgBB recibió la foto, pero Firestore no pudo registrar el enlace ('+(error.code||error.message)+'). Revisa las reglas publicadas.'); }
     refs.push(ref);
   }
   return refs;

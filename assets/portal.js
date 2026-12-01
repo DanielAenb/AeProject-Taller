@@ -18,7 +18,8 @@ const overdue = task => task.status!=='Publicada' && task.date<iso(new Date());
 const paths = {
  board:'M3 3h18v18H3zM3 9h18M9 9v12', file:'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
  user:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
- exit:'M10 17l5-5-5-5m5 5H3m8-9h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8',
+  exit:'M10 17l5-5-5-5m5 5H3m8-9h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8',
+  clip:'M21.4 11.6 12 21a6 6 0 0 1-8.5-8.5L13.6 2.4a4 4 0 0 1 5.7 5.7L9.2 18.2a2 2 0 0 1-2.8-2.8l9.2-9.2',
  plus:'M12 5v14M5 12h14', back:'m15 18-6-6 6-6', next:'m9 18 6-6-6-6', close:'m6 6 12 12M18 6 6 18',
  calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4', layers:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
   check:'m5 12 4 4L19 6', settings:'M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-6 1v4',
@@ -441,7 +442,7 @@ function invoiceResults() {
     const text = searchKey([i.name,projectName(i.project),...i.items.map(item=>item.name)].join(' '));
     return query.every(term=>text.includes(term));
   }).sort((a,b)=>Number(Boolean(b.draft))-Number(Boolean(a.draft))||b.date.localeCompare(a.date));
-  const noun=invoiceType==='Borradores'?(list.length===1?'borrador':'borradores'):(list.length===1?'factura emitida':'facturas emitidas');
+  const noun=invoiceType==='Borradores'?(list.length===1?'borrador':'borradores'):invoiceType==='Publicidad'?(list.length===1?'gasto registrado':'gastos registrados'):(list.length===1?'factura emitida':'facturas emitidas');
   return `<p class="result-count" role="status">${list.length} ${noun}</p><div class="invoice-grid">${list.map(invoiceCard).join('')||empty('No hay resultados para esta selección.')}</div>`;
 }
 const money = cents => cash.format(cents/100);
@@ -456,6 +457,8 @@ const missingPrices = invoice => invoice.items.filter(item=>item.price===null).l
 const itemPrice = item => item.price===null?'Sin precio':money(item.price);
 function invoiceTotals(invoice) {
   const total = invoice.items.reduce((sum,item)=>sum+item.price,0);
+  // Publicidad registra un gasto pagado directamente por el cliente; no genera saldo a cobrar.
+  if(invoice.type==='Publicidad') return {total,received:0,due:0};
   const received = invoice.items.reduce((sum,item)=>sum+paid(item),0);
   return {total,received,due:total-received};
 }
@@ -465,6 +468,7 @@ function invoiceBadge(totals,invoice) {
   if (invoice.draft) {
     return '<span class="badge info">Borrador listo para revisar</span>';
   }
+  if (invoice.type==='Publicidad') return '<span class="badge info">Gasto registrado</span>';
   const status = totals.due===0?'Pagada':totals.received?'Abonada':'Pendiente';
   return `<span class="badge ${totals.due===0?'success':'warning'}">${status}</span>`;
 }
@@ -473,13 +477,13 @@ function invoiceCard(i) {
   if (i.draft) return `<article class="draft-card"><div><p class="eyebrow">Borrador</p><h3>${esc(i.name)}</h3>
     <p>${esc(projectName(i.project))} · ${i.items.length} ${i.items.length===1?'ítem':'ítems'}</p></div>
     <div>${invoiceBadge(totals,i)}<p>${missingPrices(i)?'Subtotal con precio':'Total previsto'} · ${money(totals.total)}</p></div>
-    <button class="btn btn-secondary" data-action="invoice-edit" data-id="${esc(i.id)}">Revisar borrador</button></article>`;
+    <button class="btn btn-primary draft-review" data-action="invoice-edit" data-id="${esc(i.id)}">Revisar borrador</button></article>`;
   return `<article class="invoice invoice-card"><div class="invoice-identity"><div class="invoice-glyph">${icon('file')}</div><div>
     <p class="invoice-project">${esc(projectName(i.project))}</p><h3>${esc(i.name)}</h3><p>${displayDate(i.date)} · ${i.items.length} ${i.items.length===1?'ítem':'ítems'}</p>${invoiceBadge(totals,i)}</div></div>
       <div class="invoice-work"><h4>Trabajos</h4>
       <ul class="invoice-preview">${i.items.slice(0,3).map(item=>`<li><span>${esc(item.name)}</span><strong>${itemPrice(item)}</strong></li>`).join('')}</ul>
       ${i.items.length>3?`<p>+ ${i.items.length-3} más</p>`:''}</div>
-      <footer><div class="invoice-amount"><p>Total por pagar</p><strong>${money(totals.due)}</strong><p>${missingPrices(i)?'Subtotal con precio':'Importe original'} · ${money(totals.total)}</p><p>Abonado · ${money(totals.received)}</p></div><button class="btn btn-primary" data-action="${role==='admin'&&missingPrices(i)?'invoice-edit':'invoice'}" data-id="${esc(i.id)}">${role==='admin'&&missingPrices(i)?'Revisar factura':'Ver factura'}</button></footer></article>`;
+      <footer><div class="invoice-amount">${i.type==='Publicidad'?`<p>Gasto de publicidad</p><strong>${money(totals.total)}</strong><p>Pagado directamente por el cliente</p>`:`<p>Total por pagar</p><strong>${money(totals.due)}</strong><p>${missingPrices(i)?'Subtotal con precio':'Importe original'} · ${money(totals.total)}</p><p>Abonado · ${money(totals.received)}</p>`}</div><button class="btn btn-primary" data-action="${role==='admin'&&missingPrices(i)?'invoice-edit':'invoice'}" data-id="${esc(i.id)}">${role==='admin'&&missingPrices(i)?'Revisar registro':i.type==='Publicidad'?'Ver gasto':'Ver factura'}</button></footer></article>`;
 }
 function modal(title,body,layout='') {
   clearPhotoUrls();
@@ -532,7 +536,8 @@ function photoGallery(photos=[],scope='') {
     </figure>`).join('')}</div>`;
 }
 function photoControl(scope) {
-  return `<label class="btn btn-secondary btn-sm plan-upload">Añadir fotos<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-photo-scope="${scope}" aria-label="${scope==='task'?'Añadir fotos a la ficha':'Añadir fotos al comentario'}"></label>`;
+  const label=scope==='task'?'Adjuntar fotos a la ficha':'Adjuntar fotos al comentario';
+  return `<label class="btn btn-secondary plan-upload photo-attach" title="${label}" aria-label="${label}">${icon('clip')}<span class="sr-only">${label}</span><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-photo-scope="${scope}" aria-label="${label}"></label>`;
 }
 function updatePhotoEditor(scope) {
   const container=dialog.querySelector('[data-photo-preview="'+scope+'"]');
@@ -561,10 +566,17 @@ async function attachPhotos(field) {
   tell('Subiendo fotos en segundo plano.');
   const results=await Promise.allSettled(files.map((file,i)=>onlinePortal?cloud.upload(clientId,[file],[refs[i].id]):photoStore.put(clientId,[file],[refs[i].id])));
   const failed=refs.filter((ref,i)=>results[i].status==='rejected');
-  if(field.isConnected && activeClient===clientId){
-    if(!onlinePortal){updatePhotoEditor(scope);}
+  const failedIds=new Set(failed.map(ref=>ref.id));
+  if(failedIds.size){
+    if(scope==='task') taskPhotos=taskPhotos.filter(ref=>!failedIds.has(ref.id));
+    else commentPhotos=commentPhotos.filter(ref=>!failedIds.has(ref.id));
   }
-  tell(failed.length?'Falló la subida de '+failed.map(p=>p.name).join(', ')+'. Quita la referencia y vuelve a adjuntar la foto.':'Fotos guardadas.');
+  if(field.isConnected && activeClient===clientId){
+    updatePhotoEditor(scope);
+  }
+  const reason=results.find(result=>result.status==='rejected')?.reason;
+  if(reason) console.error('[Fotos] Error al subir',reason);
+  tell(failed.length?'No se pudo subir '+failed.map(p=>p.name).join(', ')+'. '+(reason?.message||'Inténtalo de nuevo.'):'Fotos guardadas.');
 
 }
 function updateCommentButton() {
@@ -734,13 +746,14 @@ function projectForm(p) {
 function invoicePrintDocument(invoice) {
   const items=invoice.items.filter(item=>item.price!=null);
   const totals=invoiceTotals({...invoice,items});
+  const advertising=invoice.type==='Publicidad';
   const row=(label,value)=>'<div class="row"><span class="k">'+label+'</span><span class="v">'+esc(value)+'</span></div>';
   return `<article class="print-doc"><header class="print-header"><div class="print-brand-name">Ae Project <span>Studio</span></div></header>
-    <div class="print-title-block"><div class="print-eyebrow">Factura · ${esc(invoice.type)}</div><h1 class="print-title">${esc(invoice.name)}</h1>
+    <div class="print-title-block"><div class="print-eyebrow">${advertising?'Resumen de gasto · Publicidad':'Factura · '+esc(invoice.type)}</div><h1 class="print-title">${esc(invoice.name)}</h1>
     <div class="print-meta">${row('Cliente',data.company)}${row('Proyecto',projectName(invoice.project))}${row('Fecha',date(invoice.date).toLocaleDateString('es',{dateStyle:'long'}))}</div></div>
-    <table class="print-table"><thead><tr><th>Concepto</th><th class="num">Precio</th><th class="num">Abonado</th><th class="num">Saldo</th></tr></thead><tbody>
-    ${items.map(item=>`<tr><td class="c-name">${esc(item.name)}</td><td class="num">${money(item.price)}</td><td class="num">${money(paid(item))}</td><td class="num">${money(item.price-paid(item))}</td></tr>`).join('')}</tbody></table>
-    <div class="print-totals"><div class="l"><span>Importe facturado</span><strong>${money(totals.total)}</strong></div><div class="l"><span>Abonado</span><strong>${money(totals.received)}</strong></div><div class="l big"><span>Total por pagar</span><strong>${money(totals.due)}</strong></div></div>
+    <table class="print-table"><thead><tr><th>Concepto</th><th class="num">${advertising?'Gasto':'Precio'}</th>${advertising?'':'<th class="num">Abonado</th><th class="num">Saldo</th>'}</tr></thead><tbody>
+    ${items.map(item=>`<tr><td class="c-name">${esc(item.name)}</td><td class="num">${money(item.price)}</td>${advertising?'':`<td class="num">${money(paid(item))}</td><td class="num">${money(item.price-paid(item))}</td>`}</tr>`).join('')}</tbody></table>
+    <div class="print-totals">${advertising?`<div class="l big"><span>Total gastado por el cliente</span><strong>${money(totals.total)}</strong></div>`:`<div class="l"><span>Importe facturado</span><strong>${money(totals.total)}</strong></div><div class="l"><span>Abonado</span><strong>${money(totals.received)}</strong></div><div class="l big"><span>Total por pagar</span><strong>${money(totals.due)}</strong></div>`}</div>
     ${invoice.notes?'<div class="print-notes"><strong>Descripción</strong>'+esc(invoice.notes)+'</div>':''}</article>`;
 }
 function prepareInvoicePrint(){
@@ -754,18 +767,19 @@ window.addEventListener('beforeprint',prepareInvoicePrint);
 window.addEventListener('afterprint',()=>{document.querySelector('#printArea').replaceChildren();});
 function invoiceDetail(i,showHistory=false) {
   const totals = invoiceTotals(i);
-  modal('Detalle de factura',`<div class="detail">
+  const advertising=i.type==='Publicidad';
+  modal(advertising?'Gasto de publicidad':'Detalle de factura',`<div class="detail">
     <section class="invoice-cover"><div><p class="eyebrow">${esc(i.type)} · ${esc(projectName(i.project))}</p><h3>${esc(i.name)}</h3><p>${esc(data.company)} · ${esc(date(i.date).toLocaleDateString('es',{dateStyle:'long'}))}</p></div>${invoiceBadge(totals,i)}</section>
-    <dl class="invoice-summary">${info(missingPrices(i)?'Subtotal con precio':'Importe original',money(totals.total))}${info('Abonado',money(totals.received))}${info('Total por pagar',money(totals.due))}</dl>
+    <dl class="invoice-summary">${advertising?info('Gasto de publicidad pagado por el cliente',money(totals.total)):info(missingPrices(i)?'Subtotal con precio':'Importe original',money(totals.total))+info('Abonado',money(totals.received))+info('Total por pagar',money(totals.due))}</dl>
     ${i.notes?`<p class="invoice-description long-copy">${esc(i.notes)}</p>`:''}
-    <section class="invoice-breakdown"><h3>Ítems y abonos</h3><div class="invoice-items">${i.items.map(item=>`<article class="invoice-item">
-      <h4>${esc(item.name)}</h4><dl>${info('Precio',itemPrice(item))}${info('Abonado',money(paid(item)))}${info('Saldo',item.price===null?'Por definir':money(item.price-paid(item)))}</dl>
-      ${role==='admin'&&item.price>paid(item)?`<button class="btn btn-secondary btn-sm" data-action="payment-new" data-id="${esc(i.id)}" data-item="${esc(item.id)}">Abonar</button>`:''}</article>`).join('')}</div></section>
-    ${i.items.some(item=>item.payments.length)?`<details class="payment-history"${showHistory?' open':''}><summary>Historial de abonos</summary><ul>${i.items.flatMap(item=>item.payments.map(p=>({name:item.name,itemId:item.id,...p}))).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<li><span>${dayName.format(date(p.date))} · ${esc(p.name)}</span><div class="payment-history-actions"><strong>${money(p.amount)}</strong>
+    <section class="invoice-breakdown"><h3>${advertising?'Gastos de la campaña':'Ítems y abonos'}</h3><div class="invoice-items">${i.items.map(item=>`<article class="invoice-item">
+      <h4>${esc(item.name)}</h4><dl>${advertising?info('Gasto',itemPrice(item)):info('Precio',itemPrice(item))+info('Abonado',money(paid(item)))+info('Saldo',item.price===null?'Por definir':money(item.price-paid(item)))}</dl>
+      ${!advertising&&role==='admin'&&item.price>paid(item)?`<button class="btn btn-secondary btn-sm" data-action="payment-new" data-id="${esc(i.id)}" data-item="${esc(item.id)}">Abonar</button>`:''}</article>`).join('')}</div></section>
+    ${!advertising&&i.items.some(item=>item.payments.length)?`<details class="payment-history"${showHistory?' open':''}><summary>Historial de abonos</summary><ul>${i.items.flatMap(item=>item.payments.map(p=>({name:item.name,itemId:item.id,...p}))).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<li><span>${dayName.format(date(p.date))} · ${esc(p.name)}</span><div class="payment-history-actions"><strong>${money(p.amount)}</strong>
     ${role==='admin'?`<button class="btn btn-secondary btn-sm" data-action="payment-edit" ${paymentAttrs(i.id,p.itemId,p.id)}>Editar abono</button>
     <button class="btn btn-secondary btn-sm payment-delete" data-action="payment-delete" ${paymentAttrs(i.id,p.itemId,p.id)}>Eliminar</button>`:''}</div></li>`).join('')}</ul></details>`:''}
-    <div class="dialog-actions">${role==='admin'&&totals.due>0?`<button class="btn btn-primary" data-action="payment-general" data-id="${esc(i.id)}">Abono general</button>`:''}<button class="btn btn-secondary" data-action="print" data-id="${esc(i.id)}">Imprimir factura</button>
-    ${role==='admin'?`<button class="btn btn-primary" data-action="invoice-edit" data-id="${esc(i.id)}">Editar factura</button>`:''}</div></div>`,'wide invoice-dialog');
+    <div class="dialog-actions">${!advertising&&role==='admin'&&totals.due>0?`<button class="btn btn-primary" data-action="payment-general" data-id="${esc(i.id)}">Abono general</button>`:''}<button class="btn btn-secondary" data-action="print" data-id="${esc(i.id)}">${advertising?'Imprimir resumen':'Imprimir factura'}</button>
+    ${role==='admin'?`<button class="btn btn-primary" data-action="invoice-edit" data-id="${esc(i.id)}">${advertising?'Editar gasto':'Editar factura'}</button>`:''}</div></div>`,'wide invoice-dialog'+(advertising?' advertising-dialog':''));
 }
 function parseTariffPlan(raw) {
   if (!Array.isArray(raw?.secciones)) throw new Error('Selecciona un JSON exportado desde el tarifario.');
@@ -904,13 +918,12 @@ function invoiceItemsFor(project,existing) {
   });
   return [...linked,...remaining];
 }
-function invoiceRow(item={id:uid(),name:'',price:null,payments:[]},plan) {
+function invoiceRow(item={id:uid(),name:'',price:null,payments:[]}) {
   const received = paid(item);
-  const rates=(plan?.lines??[]).filter(line=>line.price!==null&&line.price>=received);
   return `<div class="invoice-row" data-line="${esc(item.id)}" data-task-id="${esc(item.taskId)}">
     ${item.taskId?`<div class="invoice-linked"><label class="invoice-include"><input type="checkbox" data-include checked><span>Incluir en publicidad</span></label><small>Ficha del proyecto</small><strong>${esc(item.name)}</strong><input type="hidden" name="lineName" value="${esc(item.name)}">
-      ${rates.length?`<div class="field invoice-rate"><span>Precio del plan</span>${styledSelect('Precio del plan',[['','Elegir tarifa…'],...rates.map((line,i)=>[i+':'+line.price,line.name+' · '+money(line.price)])],'','data-plan-rate')}</div>`:''}</div>`:field('Nombre del ítem',input('lineName',item.name,'required maxlength="120"'))}
-    ${field('Precio en USD',input('linePrice',item.price===null?'':item.price/100,'type="number" step="0.01" min="'+received/100+'" max="999999999" placeholder="Sin precio"'))}
+      </div>`:`<label class="invoice-row-input"><span class="sr-only">Nombre del ítem</span>${input('lineName',item.name,'required maxlength="120" placeholder="Nombre del ítem" aria-label="Nombre del ítem"')}</label>`}
+    <label class="invoice-row-input"><span class="sr-only">Precio en USD</span>${input('linePrice',item.price===null?'':item.price/100,'type="number" step="0.01" min="'+received/100+'" max="999999999" placeholder="Precio en USD" aria-label="Precio en USD"')}</label>
     ${item.taskId?'':`<button type="button" class="square" data-action="line-remove" aria-label="Quitar ítem" ${received?'disabled title="Este ítem tiene abonos"':''}>${icon('close')}</button>`}</div>`;
 }
 function readInvoiceLines(form) {
@@ -928,8 +941,7 @@ function readInvoiceLines(form) {
   });
 }
 function invoiceRows(items,project) {
-  const plan=data.projects.find(p=>p.id===project)?.plan;
-  return items.map(item=>invoiceRow(item,plan)).join('')||empty('Este proyecto aún no tiene fichas. Puedes añadir un ítem manual.');
+  return items.map(item=>invoiceRow(item)).join('')||empty('Este proyecto aún no tiene fichas. Puedes añadir un ítem manual.');
 }
 function invoiceForm(i) {
   const project=i?.project??data.projects[0].id;
@@ -989,14 +1001,14 @@ function closedSummary(){
   const finance=['Servicio','Publicidad'].map(type=>{
     const rows=invoices.filter(i=>i.type===type);
     return '<article class="card close-finance"><header>'+icon(type==='Servicio'?'file':'layers')+'<h2>'+(type==='Servicio'?'Facturas de proyectos':'Publicidad')+'</h2></header><dl>'+
-      [['total','Facturado'],['received','Abonado'],['due','Por pagar']].map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+money(sum(rows,key))+'</dd></div>').join('')+'</dl></article>';
+      (type==='Publicidad'?[['total','Gasto pagado por el cliente']]:[['total','Facturado'],['received','Abonado'],['due','Por pagar']]).map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+money(sum(rows,key))+'</dd></div>').join('')+'</dl></article>';
   }).join('');
   const groups=data.projects.map(p=>{
     const rows=published.filter(t=>t.project===p.id).sort((a,b)=>b.date.localeCompare(a.date));
     if(!rows.length) return '';
     return '<section class="close-project"><h3>'+icon('layers')+esc(p.name)+'</h3><ul>'+rows.map(t=>'<li><span>'+esc(t.name)+'</span><time datetime="'+esc(t.date)+'">'+esc(displayDate(t.date))+'</time></li>').join('')+'</ul></section>';
   }).join('');
-  return '<div class="close-report"><header class="close-cover"><div><p class="eyebrow">Resumen de cierre</p><h1>'+esc(data.company)+'</h1><small>Saldo total pendiente</small><strong>'+money(sum(invoices,'due'))+'</strong></div><button class="btn btn-secondary" data-action="logout">Cerrar sesión</button></header><div class="close-finances">'+finance+'</div><section class="card close-published"><header><h2>Contenido publicado</h2><span>'+published.length+' '+(published.length===1?'publicación':'publicaciones')+'</span></header>'+ (groups||empty('Sin publicaciones.'))+'</section></div>';
+  return '<div class="close-report"><header class="close-cover"><div><p class="eyebrow">Resumen de cierre</p><h1>'+esc(data.company)+'</h1><small>Saldo de proyectos pendiente</small><strong>'+money(sum(invoices.filter(i=>i.type==='Servicio'),'due'))+'</strong></div><button class="btn btn-secondary" data-action="logout">Cerrar sesión</button></header><div class="close-finances">'+finance+'</div><section class="card close-published"><header><h2>Contenido publicado</h2><span>'+published.length+' '+(published.length===1?'publicación':'publicaciones')+'</span></header>'+ (groups||empty('Sin publicaciones.'))+'</section></div>';
 }
 function settings() {
   const access='<button type="button" class="btn btn-secondary" data-action="toggle-closed">'+(data.closed?'Reabrir acceso completo':'Finalizar trabajos y mostrar solo el resumen')+'</button>';
@@ -1233,13 +1245,14 @@ document.addEventListener('click',async event=>{
     }
     case 'payment-new': case 'payment-edit': {
       const item=invoice?.items.find(line=>line.id===trigger.dataset.item);
-      if (item&&!invoice.draft) paymentForm(invoice,item,action==='payment-edit'?trigger.dataset.payment:null);
+      if (item&&!invoice.draft&&invoice.type!=='Publicidad') paymentForm(invoice,item,action==='payment-edit'?trigger.dataset.payment:null);
       return;
     }
-    case 'payment-general': if(invoice&&!invoice.draft)generalPaymentForm(invoice);return;
+    case 'payment-general': if(invoice&&!invoice.draft&&invoice.type!=='Publicidad')generalPaymentForm(invoice);return;
     case 'payment-delete': case 'payment-delete-confirm': {
       const workspace=latestClients()[activeClient]??data;
       const current=workspace.invoices.find(record=>record.id===id&&!record.draft);
+      if(current?.type==='Publicidad')return;
       const item=current?.items.find(line=>line.id===trigger.dataset.item);
       const payment=item?.payments.find(entry=>entry.id===trigger.dataset.payment);
       if (!payment) {
@@ -1370,13 +1383,6 @@ document.addEventListener('change',event=>{
     void importTariffPlan(event.target);
     return;
   }
-  if (event.target.matches('[data-plan-rate]')) {
-    if (event.target.value) {
-      const price=event.target.closest('[data-line]').querySelector('[name="linePrice"]');
-      price.value=Number(event.target.value.split(':')[1])/100;
-    }
-    return;
-  }
   if (role==='admin' && event.target.matches('form[data-form="invoice"] select[name="project"]')) {
     const form=event.target.form;
     const container=form.querySelector('[data-lines]');
@@ -1492,7 +1498,7 @@ document.addEventListener('submit',async event=>{
     const editing=target.dataset.payment!==undefined;
     const previous=editing?item?.payments.find(entry=>entry.id===target.dataset.payment):null;
     const amount=Math.round(Number(values.amount)*100);
-    if (!item || invoice.draft || item.price==null || (editing&&!previous) ||
+    if (!item || invoice.draft || invoice.type==='Publicidad' || item.price==null || (editing&&!previous) ||
       !Number.isSafeInteger(amount) || amount<=0 || amount>item.price-paid(item)+(previous?.amount??0) || values.date>iso(new Date())) {
       reportError('Indica un monto válido dentro del saldo del ítem y una fecha válida.');
       return;
@@ -1512,7 +1518,7 @@ document.addEventListener('submit',async event=>{
     const workspace=latestClients()[activeClient]??data;
     const invoice=workspace.invoices.find(i=>i.id===target.dataset.id&&!i.draft);
     let remaining=Math.round(Number(values.amount)*100);
-    if(!invoice||!Number.isSafeInteger(remaining)||remaining<=0||remaining>invoiceTotals(invoice).due||values.date>iso(new Date())){reportError('Indica un monto y una fecha válidos.');return;}
+    if(!invoice||invoice.type==='Publicidad'||!Number.isSafeInteger(remaining)||remaining<=0||remaining>invoiceTotals(invoice).due||values.date>iso(new Date())){reportError('Indica un monto y una fecha válidos.');return;}
     const items=invoice.items.map(item=>{const portion=Math.min(remaining,Math.max(0,(item.price??0)-paid(item)));remaining-=portion;return portion?{...item,payments:[...item.payments,{id:uid(),amount:portion,date:values.date}]}:item;});
     const updated={...invoice,items};
     void save({...workspace,invoices:workspace.invoices.map(record=>record.id===invoice.id?updated:record)},'Abono general registrado.');return;
@@ -1533,6 +1539,10 @@ document.addEventListener('submit',async event=>{
   if (type==='invoice') {
     const lines=readInvoiceLines(target);
     const original=data.invoices.find(i=>i.id===target.dataset.id);
+    if(values.type==='Publicidad'&&original?.type==='Servicio'&&original.items.some(item=>paid(item)>0)){
+      reportError('Esta factura ya tiene abonos. Corrige o elimina sus abonos antes de registrarla como gasto de publicidad.');
+      return;
+    }
     const wasDraft=Boolean(original?.draft);
     const keepDraft=wasDraft&&event.submitter?.value!=='issue';
     const pending=new Set((wasDraft?[]:original?.items??[]).filter(item=>item.price===null).map(item=>item.id));
