@@ -549,9 +549,9 @@ const itemPrice = item => item.price===null?'Sin precio':money(item.price);
 function invoiceTotals(invoice) {
   const total = invoice.items.reduce((sum,item)=>sum+item.price,0);
   // Publicidad registra un gasto pagado directamente por el cliente; no genera saldo a cobrar.
-  if(invoice.type==='Publicidad') return {total,received:0,due:0};
+  if(invoice.type==='Publicidad') return {total,received:0,due:0,credit:0};
   const received = invoice.items.reduce((sum,item)=>sum+paid(item),0);
-  return {total,received,due:total-received};
+  return {total,received,due:Math.max(0,total-received),credit:Math.max(0,received-total)};
 }
 function invoiceBadge(totals,invoice) {
   const missing=missingPrices(invoice);
@@ -560,6 +560,7 @@ function invoiceBadge(totals,invoice) {
     return '<span class="badge info">Borrador listo para revisar</span>';
   }
   if (invoice.type==='Publicidad') return '<span class="badge info">Gasto registrado</span>';
+  if (totals.credit>0) return '<span class="badge info">Saldo a favor</span>';
   const status = totals.due===0?'Pagada':totals.received?'Abonada':'Pendiente';
   return `<span class="badge ${totals.due===0?'success':'warning'}">${status}</span>`;
 }
@@ -574,7 +575,7 @@ function invoiceCard(i) {
       <div class="invoice-work"><h4>Trabajos</h4>
       <ul class="invoice-preview">${i.items.slice(0,3).map(item=>`<li><span>${esc(item.name)}</span><strong>${itemPrice(item)}</strong></li>`).join('')}</ul>
       ${i.items.length>3?`<p>+ ${i.items.length-3} más</p>`:''}</div>
-      <footer><div class="invoice-amount">${i.type==='Publicidad'?`<p>Gasto de publicidad</p><strong>${money(totals.total)}</strong><p>Pagado directamente por el cliente</p>`:`<p>Total por pagar</p><strong>${money(totals.due)}</strong><p>${missingPrices(i)?'Subtotal con precio':'Importe original'} · ${money(totals.total)}</p><p>Abonado · ${money(totals.received)}</p>`}</div><button class="btn btn-primary" data-action="${role==='admin'&&missingPrices(i)?'invoice-edit':'invoice'}" data-id="${esc(i.id)}">${role==='admin'&&missingPrices(i)?'Revisar registro':i.type==='Publicidad'?'Ver gasto':'Ver factura'}</button></footer></article>`;
+      <footer><div class="invoice-amount">${i.type==='Publicidad'?`<p>Gasto de publicidad</p><strong>${money(totals.total)}</strong><p>Pagado directamente por el cliente</p>`:`<p>Total por pagar</p><strong>${money(totals.due)}</strong><p>${missingPrices(i)?'Subtotal con precio':'Importe original'} · ${money(totals.total)}</p><p>Abonado · ${money(totals.received)}</p>${totals.credit?`<p>Saldo a favor · ${money(totals.credit)}</p>`:''}`}</div><button class="btn btn-primary" data-action="${role==='admin'&&missingPrices(i)?'invoice-edit':'invoice'}" data-id="${esc(i.id)}">${role==='admin'&&missingPrices(i)?'Revisar registro':i.type==='Publicidad'?'Ver gasto':'Ver factura'}</button></footer></article>`;
 }
 function modal(title,body,layout='') {
   clearPhotoUrls();
@@ -1065,8 +1066,8 @@ function invoicePrintDocument(invoice) {
     <div class="print-title-block"><div class="print-eyebrow">${advertising?'Resumen de gasto · Publicidad':'Factura · '+esc(invoice.type)}</div><h1 class="print-title">${esc(invoice.name)}</h1>
     <div class="print-meta">${row('Cliente',data.company)}${row('Proyecto',projectName(invoice.project))}${row('Fecha',date(invoice.date).toLocaleDateString('es',{dateStyle:'long'}))}</div></div>
     <table class="print-table"><thead><tr><th>Concepto</th><th class="num">${advertising?'Gasto':'Precio'}</th>${advertising?'':'<th class="num">Abonado</th><th class="num">Saldo</th>'}</tr></thead><tbody>
-    ${items.map(item=>`<tr><td class="c-name">${esc(item.name)}</td><td class="num">${money(item.price)}</td>${advertising?'':`<td class="num">${money(paid(item))}</td><td class="num">${money(item.price-paid(item))}</td>`}</tr>`).join('')}</tbody></table>
-    <div class="print-totals">${advertising?`<div class="l big"><span>Total gastado por el cliente</span><strong>${money(totals.total)}</strong></div>`:`<div class="l"><span>Importe facturado</span><strong>${money(totals.total)}</strong></div><div class="l"><span>Abonado</span><strong>${money(totals.received)}</strong></div><div class="l big"><span>Total por pagar</span><strong>${money(totals.due)}</strong></div>`}</div>
+    ${items.map(item=>`<tr><td class="c-name">${esc(item.name)}</td><td class="num">${money(item.price)}</td>${advertising?'':`<td class="num">${money(paid(item))}</td><td class="num">${money(Math.max(0,item.price-paid(item)))}</td>`}</tr>`).join('')}</tbody></table>
+    <div class="print-totals">${advertising?`<div class="l big"><span>Total gastado por el cliente</span><strong>${money(totals.total)}</strong></div>`:`<div class="l"><span>Importe facturado</span><strong>${money(totals.total)}</strong></div><div class="l"><span>Abonado</span><strong>${money(totals.received)}</strong></div><div class="l big"><span>Total por pagar</span><strong>${money(totals.due)}</strong></div>${totals.credit?`<div class="l"><span>Saldo a favor</span><strong>${money(totals.credit)}</strong></div>`:''}`}</div>
     ${invoice.notes?'<div class="print-notes"><strong>Descripción</strong>'+esc(invoice.notes)+'</div>':''}</article>`;
 }
 function prepareInvoicePrint(){
@@ -1083,10 +1084,10 @@ function invoiceDetail(i,showHistory=false) {
   const advertising=i.type==='Publicidad';
   modal(advertising?'Gasto de publicidad':'Detalle de factura',`<div class="detail">
     <section class="invoice-cover"><div><p class="eyebrow">${esc(i.type)} · ${esc(projectName(i.project))}</p><h3>${esc(i.name)}</h3><p>${esc(data.company)} · ${esc(date(i.date).toLocaleDateString('es',{dateStyle:'long'}))}</p></div>${invoiceBadge(totals,i)}</section>
-    <dl class="invoice-summary">${advertising?info('Gasto de publicidad pagado por el cliente',money(totals.total)):info(missingPrices(i)?'Subtotal con precio':'Importe original',money(totals.total))+info('Abonado',money(totals.received))+info('Total por pagar',money(totals.due))}</dl>
+    <dl class="invoice-summary">${advertising?info('Gasto de publicidad pagado por el cliente',money(totals.total)):info(missingPrices(i)?'Subtotal con precio':'Importe original',money(totals.total))+info('Abonado',money(totals.received))+info('Total por pagar',money(totals.due))+(totals.credit?info('Saldo a favor',money(totals.credit)):'')}</dl>
     ${i.notes?`<p class="invoice-description long-copy">${esc(i.notes)}</p>`:''}
     <section class="invoice-breakdown"><h3>${advertising?'Gastos de la campaña':'Ítems y abonos'}</h3><div class="invoice-items">${i.items.map(item=>`<article class="invoice-item">
-      <h4>${esc(item.name)}</h4><dl>${advertising?info('Gasto',itemPrice(item)):info('Precio',itemPrice(item))+info('Abonado',money(paid(item)))+info('Saldo',item.price===null?'Por definir':money(item.price-paid(item)))}</dl>
+      <h4>${esc(item.name)}</h4><dl>${advertising?info('Gasto',itemPrice(item)):info('Precio',itemPrice(item))+info('Abonado',money(paid(item)))+info('Saldo',item.price===null?'Por definir':money(Math.max(0,item.price-paid(item))))+(item.price!==null&&paid(item)>item.price?info('A favor',money(paid(item)-item.price)):'')}</dl>
       ${!advertising&&role==='admin'&&item.price>paid(item)?`<button class="btn btn-secondary btn-sm" data-action="payment-new" data-id="${esc(i.id)}" data-item="${esc(item.id)}">Abonar</button>`:''}</article>`).join('')}</div></section>
     ${!advertising&&i.items.some(item=>item.payments.length)?`<details class="payment-history"${showHistory?' open':''}><summary>Historial de abonos</summary><ul>${i.items.flatMap(item=>item.payments.map(p=>({name:item.name,itemId:item.id,...p}))).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<li><span>${dayName.format(date(p.date))} · ${esc(p.name)}</span><div class="payment-history-actions"><strong>${money(p.amount)}</strong>
     ${role==='admin'?`<button class="btn btn-secondary btn-sm" data-action="payment-edit" ${paymentAttrs(i.id,p.itemId,p.id)}>Editar abono</button>
@@ -1236,16 +1237,26 @@ function invoiceRow(item={id:uid(),name:'',price:null,payments:[]}) {
   return `<div class="invoice-row" data-line="${esc(item.id)}" data-task-id="${esc(item.taskId)}">
     ${item.taskId?`<div class="invoice-linked"><label class="invoice-include"><input type="checkbox" data-include checked><span>Incluir en publicidad</span></label><small>Ficha del proyecto</small><strong>${esc(item.name)}</strong><input type="hidden" name="lineName" value="${esc(item.name)}">
       </div>`:`<label class="invoice-row-input"><span class="sr-only">Nombre del ítem</span>${input('lineName',item.name,'required maxlength="120" placeholder="Nombre del ítem" aria-label="Nombre del ítem"')}</label>`}
-    <label class="invoice-row-input"><span class="sr-only">Precio en USD</span>${input('linePrice',item.price===null?'':item.price/100,'type="number" step="0.01" min="'+received/100+'" max="999999999" placeholder="Precio en USD" aria-label="Precio en USD"')}</label>
+    <label class="invoice-row-input"><span class="sr-only">Precio en USD</span>${input('linePrice',item.price==null?'':(item.price/100).toFixed(2),'type="text" inputmode="decimal" autocomplete="off" placeholder="Precio en USD" aria-label="Precio en USD"')}</label>
     ${item.taskId?'':`<button type="button" class="square" data-action="line-remove" aria-label="Quitar ítem" ${received?'disabled title="Este ítem tiene abonos"':''}>${icon('close')}</button>`}</div>`;
+}
+function parseUsdCents(value) {
+  const raw=String(value).trim().replace(/\s/g,'');
+  if(!raw)return null;
+  const comma=raw.lastIndexOf(','),dot=raw.lastIndexOf('.');
+  const normalized=comma>=0&&dot>=0?(comma>dot?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'')):
+    comma>=0?raw.replace(',','.'):raw;
+  if(!/^\d+(?:\.\d{1,2})?$/.test(normalized))return NaN;
+  const [whole,decimals='']=normalized.split('.');
+  const cents=Number(whole)*100+Number(decimals.padEnd(2,'0'));
+  return Number.isSafeInteger(cents)&&cents<=99999999900?cents:NaN;
 }
 function readInvoiceLines(form) {
   const invoice=data.invoices.find(i=>i.id===form.dataset.id);
   return [...form.querySelectorAll('[data-line]')].filter(row=>form.dataset.advertising!=='true'||!row.dataset.taskId||row.querySelector('[data-include]')?.checked).map(row=>{
     const id=row.dataset.line;
     const name=row.querySelector('[name="lineName"]').value.trim();
-    const priceText=row.querySelector('[name="linePrice"]').value;
-    const price=priceText===''?null:Math.round(Number(priceText)*100);
+    const price=parseUsdCents(row.querySelector('[name="linePrice"]').value);
     const original=invoice?.items.find(item=>item.id===id);
     return {id,name,price,
       ...(row.dataset.taskId?{taskId:row.dataset.taskId}:{}),
@@ -1270,6 +1281,7 @@ function invoiceForm(i) {
     <button type="button" class="btn btn-secondary btn-sm" data-action="line-add">${icon('plus')} Añadir ítem manual</button></fieldset>`,
     Boolean(i&&!i.draft),i?.draft?'<button class="btn btn-secondary" value="draft">Guardar borrador</button><button class="btn btn-primary" value="issue">Emitir factura</button>':''),'wide');
   const formEl=dialog.querySelector('form[data-form="invoice"]');
+  formEl.noValidate=true;
   formEl.dataset.advertising=String((i?.type??(invoiceType==='Publicidad'?'Publicidad':'Servicio'))==='Publicidad');
   if(!i&&formEl.dataset.advertising==='true')formEl.querySelectorAll('[data-include]').forEach(box=>box.checked=false);
 }
@@ -1277,12 +1289,12 @@ const paymentAttrs = (invoiceId,itemId,paymentId) => `data-id="${esc(invoiceId)}
 function paymentForm(invoice,item,paymentId=null) {
   const payment=paymentId===null?null:item.payments.find(p=>p.id===paymentId);
   if (paymentId!==null&&!payment) return;
-  const available=item.price-paid(item)+(payment?.amount??0);
+  const available=Math.max(0,item.price-paid(item))+(payment?.amount??0);
   if (available<=0) return;
   const action=payment?'Guardar cambios':'Registrar abono';
   modal(payment?'Editar abono':action,`<form data-form="payment" ${paymentAttrs(invoice.id,item.id,paymentId)}>
     <p>${esc(item.name)} · ${payment?'Monto máximo':'Saldo'} ${money(available)}</p>
-    ${payment?field('Asignar a ítem',select('moveTo',invoice.items.filter(line=>line.price!==null&&line.price-paid(line)+(line.id===item.id?payment.amount:0)>=payment.amount).map(line=>[line.id,line.name]),item.id)):''}
+    ${payment?field('Asignar a ítem',select('moveTo',invoice.items.filter(line=>line.price!==null&&Math.max(0,line.price-paid(line))+(line.id===item.id?payment.amount:0)>=payment.amount).map(line=>[line.id,line.name]),item.id)):''}
     ${field('Monto en USD',input('amount',payment?payment.amount/100:'', 'required type="number" step="0.01" min="0.01" max="'+available/100+'"'))}
     ${field('Fecha del abono',input('date',payment?.date??iso(new Date()),'required type="date" max="'+iso(new Date())+'"'))}
     <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-action="invoice" data-id="${esc(invoice.id)}"${payment?' data-history="true"':''}>Volver</button><button class="btn btn-primary">${action}</button></div></form>`);
@@ -1296,8 +1308,9 @@ function generalPaymentForm(invoice) {
     <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-action="invoice" data-id="${esc(invoice.id)}">Volver</button><button class="btn btn-primary">Registrar abono</button></div></form>`);
 }
 function confirmPaymentDelete(invoice,item,payment) {
+  const without={...invoice,items:invoice.items.map(line=>line.id===item.id?{...line,payments:line.payments.filter(entry=>entry.id!==payment.id)}:line)};
   modal('Eliminar abono',`<div class="detail"><p>¿Eliminar el abono de <strong>${money(payment.amount)}</strong> del ${displayDate(payment.date)} para <strong>${esc(item.name)}</strong>?</p>
-    <p>El total por pagar quedará en <strong>${money(invoiceTotals(invoice).due+payment.amount)}</strong>.</p><div class="dialog-actions">
+    <p>El total por pagar quedará en <strong>${money(invoiceTotals(without).due)}</strong>.</p><div class="dialog-actions">
     <button class="btn btn-secondary" data-action="invoice" data-id="${esc(invoice.id)}" data-history="true">Cancelar</button>
     <button class="btn btn-danger" data-action="payment-delete-confirm" ${paymentAttrs(invoice.id,item.id,payment.id)}>Eliminar abono</button></div></div>`);
 }
@@ -1314,7 +1327,7 @@ function closedSummary(){
   const finance=['Servicio','Publicidad'].map(type=>{
     const rows=invoices.filter(i=>i.type===type);
     return '<article class="card close-finance"><header>'+icon(type==='Servicio'?'file':'layers')+'<h2>'+(type==='Servicio'?'Facturas de proyectos':'Publicidad')+'</h2></header><dl>'+
-      (type==='Publicidad'?[['total','Gasto pagado por el cliente']]:[['total','Facturado'],['received','Abonado'],['due','Por pagar']]).map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+money(sum(rows,key))+'</dd></div>').join('')+'</dl></article>';
+      (type==='Publicidad'?[['total','Gasto pagado por el cliente']]:[['total','Facturado'],['received','Abonado'],['due','Por pagar'],...(sum(rows,'credit')?[['credit','Saldo a favor']]:[])]).map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+money(sum(rows,key))+'</dd></div>').join('')+'</dl></article>';
   }).join('');
   const groups=data.projects.map(p=>{
     const rows=published.filter(t=>t.project===p.id).sort((a,b)=>b.date.localeCompare(a.date));
@@ -1885,7 +1898,7 @@ document.addEventListener('submit',async event=>{
     const previous=editing?item?.payments.find(entry=>entry.id===target.dataset.payment):null;
     const amount=Math.round(Number(values.amount)*100);
     if (!item || invoice.draft || invoice.type==='Publicidad' || item.price==null || (editing&&!previous) ||
-      !Number.isSafeInteger(amount) || amount<=0 || amount>item.price-paid(item)+(previous?.amount??0) || values.date>iso(new Date())) {
+      !Number.isSafeInteger(amount) || amount<=0 || amount>Math.max(0,item.price-paid(item))+(previous?.amount??0) || values.date>iso(new Date())) {
       reportError('Indica un monto válido dentro del saldo del ítem y una fecha válida.');
       return;
     }
@@ -1925,6 +1938,10 @@ document.addEventListener('submit',async event=>{
   if (type==='invoice') {
     const lines=readInvoiceLines(target);
     const original=data.invoices.find(i=>i.id===target.dataset.id);
+    if(!data.projects.some(project=>project.id===values.project)||!['Servicio','Publicidad'].includes(values.type)){
+      reportError('Selecciona un proyecto y un tipo de factura válidos.');
+      return;
+    }
     if(values.type==='Publicidad'&&original?.type==='Servicio'&&original.items.some(item=>paid(item)>0)){
       reportError('Esta factura ya tiene abonos. Corrige o elimina sus abonos antes de registrarla como gasto de publicidad.');
       return;
@@ -1932,8 +1949,11 @@ document.addEventListener('submit',async event=>{
     const wasDraft=Boolean(original?.draft);
     const keepDraft=wasDraft&&event.submitter?.value!=='issue';
     const pending=new Set((wasDraft?[]:original?.items??[]).filter(item=>item.price===null).map(item=>item.id));
-    if (!lines.length || lines.some(item=>!item.name || (item.price===null?((!keepDraft&&!pending.has(item.id))||paid(item)>0):(!Number.isSafeInteger(item.price)||item.price<paid(item))))) {
-      reportError('Completa el nombre y el precio de cada ítem. El precio debe cubrir sus abonos.');
+    const invalidIndex=lines.findIndex(item=>!item.name || (item.price===null?((!keepDraft&&!pending.has(item.id))||paid(item)>0):(!Number.isSafeInteger(item.price)||item.price<0)));
+    if (!lines.length || invalidIndex>=0) {
+      const row=invalidIndex>=0?target.querySelector('[data-line="'+CSS.escape(lines[invalidIndex].id)+'"]'):null;
+      row?.querySelector(lines[invalidIndex]?.name?'[name="linePrice"]':'[name="lineName"]')?.focus();
+      reportError('Revisa el nombre y el precio del ítem. Usa un importe válido, por ejemplo 145,00.');
       return;
     }
     delete values.lineName;
