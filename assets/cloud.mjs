@@ -1,6 +1,6 @@
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
 import {getAuth,initializeAuth,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,createUserWithEmailAndPassword,deleteUser,signOut} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
-import {getFirestore,doc,collection,getDoc,getDocs,setDoc,query,where,writeBatch,runTransaction,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
+import {getFirestore,doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,query,where,writeBatch,runTransaction,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.mjs';
 
 const app=initializeApp(firebaseConfig);
@@ -86,7 +86,13 @@ export function watch(id,admin,receive,fail) {
   return ()=>{stopComments();stopPanel();};
 }
 export async function comment(id,taskId,c) {
-  await setDoc(doc(publicDoc(id),'comments',c.id),{taskId,text:c.text,photos:c.photos,date:c.date,authorRole:'client'});
+  await setDoc(doc(publicDoc(id),'comments',c.id),{taskId,text:c.text,photos:c.photos,date:c.date,authorRole:'client',authorUid:auth.currentUser.uid});
+}
+export async function updateComment(id,c) {
+  await updateDoc(doc(publicDoc(id),'comments',c.id),{text:c.text,photos:c.photos});
+}
+export async function deleteComment(id,commentId) {
+  await deleteDoc(doc(publicDoc(id),'comments',commentId));
 }
 const imageConfig=doc(db,'settings','images');
 // Clave compartida de ImgBB para todas las herramientas y clientes del portal.

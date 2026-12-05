@@ -1,6 +1,10 @@
 'use strict';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
+const photoLightbox=document.createElement('dialog');
+photoLightbox.className='photo-lightbox';
+photoLightbox.setAttribute('aria-label','Visor de fotografías');
+document.body.append(photoLightbox);
 const notice = document.querySelector('#notice');
 const key = 'ae-portal-v1';
 const dayName = new Intl.DateTimeFormat('es', {day:'numeric', month:'short'});
@@ -19,9 +23,10 @@ const paths = {
  board:'M3 3h18v18H3zM3 9h18M9 9v12', file:'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
  user:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   exit:'M10 17l5-5-5-5m5 5H3m8-9h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8',
-  clip:'M21.4 11.6 12 21a6 6 0 0 1-8.5-8.5L13.6 2.4a4 4 0 0 1 5.7 5.7L9.2 18.2a2 2 0 0 1-2.8-2.8l9.2-9.2',
+  image:'M3 4h18v16H3zM7 8h.01M3 16l5-5 4 4 3-3 6 6',
  plus:'M12 5v14M5 12h14', back:'m15 18-6-6 6-6', next:'m9 18 6-6-6-6', close:'m6 6 12 12M18 6 6 18',
  calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4', layers:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
+ bell:'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4',
   check:'m5 12 4 4L19 6', settings:'M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-6 1v4',
   moon:'M20 15.3A9 9 0 0 1 8.7 4 9 9 0 1 0 20 15.3Z',
   sun:'M12 2v2m0 16v2m10-10h-2M4 12H2m17.1-7.1-1.4 1.4M6.3 17.7l-1.4 1.4m14.2 0-1.4-1.4M6.3 6.3 4.9 4.9M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'
@@ -45,7 +50,7 @@ async function network(action) {
   document.body.inert=true;
   try { await action(); return true; }
   catch(error) {
-    const messages={'permission-denied':'Comprueba el correo administrador y las reglas del proyecto.','auth/invalid-credential':'La clave personal no coincide.','auth/email-already-in-use':'Esta clave ya está asignada.','auth/unauthorized-domain':'Autoriza este dominio en Firebase Authentication.','auth/operation-not-allowed':'Activa Correo electrónico/contraseña en Firebase Authentication → Sign-in method para crear clientes.'};
+    const messages={'permission-denied':role==='client'?'No se pudo guardar. Comprueba que publicaste las reglas actuales de Firestore y que el navegador no bloquea firestore.googleapis.com.':'Acceso denegado. Comprueba el correo administrador y las reglas actuales de Firestore.','auth/invalid-credential':'La clave personal no coincide.','auth/email-already-in-use':'Esta clave ya está asignada.','auth/unauthorized-domain':'Autoriza este dominio en Firebase Authentication.','auth/operation-not-allowed':'Activa Correo electrónico/contraseña en Firebase Authentication → Sign-in method para crear clientes.'};
     reportError(messages[error.code]||error.message||'No se pudo conectar.'); return false;
   } finally { document.body.inert=false; networkBusy=false; }
 }
@@ -56,9 +61,12 @@ async function connectPortal(method,code) {
   const session=await cloud.session();
   if(!session) return;
   clients=session.clients; role=session.role;
+  notificationClearedAt=readNotificationClear();
+  notificationReadIds=readNotificationReads();
   const first=Object.keys(clients)[0];
   if(first) openClient(first);
   else {activeClient=''; data=blankPanel();render();}
+  syncNotificationWatches();
 }
 function watchPanel(id) {
   stopWatch?.();
@@ -71,22 +79,34 @@ function watchPanel(id) {
     const tasks=base.tasks.map(t=>({...t,comments:[...(t.comments||[]).filter(c=>!c.remote),
       ...incoming.filter(c=>c.taskId===t.id).map(c=>({...c,author:base.company}))].sort((a,b)=>a.date.localeCompare(b.date))}));
     clients[id]=data={...base,tasks};
+    refreshNotifications();
     if(!dialog.open) render();
     else {
       const thread=dialog.querySelector('[data-thread]');
       const task=tasks.find(t=>t.id===thread?.dataset.thread);
-      if(task){draftComments=task.comments;thread.querySelector('[data-comments]').innerHTML=commentsHtml();loadPhotos();}
+      if(task){draftComments=task.comments;if(role==='client') taskPhotos=[...(task.photos||[])];thread.querySelector('[data-comments]').innerHTML=commentsHtml();loadPhotos();}
     }
   },e=>{if(role==='client' && e.code==='permission-denied'){stopWatch?.();role=null;clients={};data=blankPanel();dialog.close();render();cloud.logout();}tell(e.message);});
 }
 let view = 'board';
 let activeTag = '';
+let scheduleMode = 'pending';
+let scheduleExpanded = false;
+let scheduleProject = '';
+let scheduleVisible = false;
 let draftTags = [];
 let draftComments = [];
 let pendingTaskDate = '';
 let commentReads = {};
+let notificationClearedAt='';
+let notificationReadIds=new Set();
+const notificationPanels=new Map();
+const notificationStops=new Map();
 let taskPhotos = [];
 let commentPhotos = [];
+let lightboxPhotos=[];
+let lightboxIndex=0;
+let editingCommentId = null;
 const photoUrls = new Map();
 const photoListeners=new Map();
 let invoiceDrafts = new Map();
@@ -219,14 +239,16 @@ function openClient(id) {
   if (!Object.hasOwn(clients,id)) return;
   activeClient=id;
   data=clients[id];
+  if(role==='client'){notificationClearedAt=readNotificationClear();notificationReadIds=readNotificationReads();}
   try { commentReads=JSON.parse(localStorage.getItem(commentReadKey()))??{}; }
   catch { commentReads={}; }
-  view='board'; month=thisMonth; activeTag=''; invoiceType='Servicio'; filters={month:'',project:'',search:''};
+  view='board'; month=thisMonth; activeTag=''; scheduleMode='pending'; scheduleExpanded=false; scheduleProject=''; scheduleVisible=false; invoiceType='Servicio'; filters={month:'',project:'',search:''};
   if(onlinePortal) watchPanel(id); else if (role==='admin') storeClients(clients,adminCode,id);
   dialog.close();
   render();
 }
-const brand = '<div class="brandline"><span class="brandmark">Ae</span><span>Ae Project <small>Studio</small></span></div>';
+const instagram = 'https://www.instagram.com/aeproject.ve/';
+const brand = '<a class="brandline brand-link" href="'+instagram+'" target="_blank" rel="noopener noreferrer" aria-label="Ae Project Studio en Instagram"><span class="brandmark">Ae</span><span>Ae Project <small>Studio</small></span></a>';
 const button = (name,label,action,extra='') => '<button type="button" class="square" aria-label="'+label+'" title="'+label+'" data-action="'+action+'" '+extra+'>'+icon(name)+'</button>';
 const options = (list, active) => list.map(([value,label])=>'<option value="'+esc(value)+'"'+(value===active?' selected':'')+'>'+esc(label)+'</option>').join('');
 const projectOptions = () => data.projects.map(p=>[p.id,p.name]);
@@ -234,12 +256,62 @@ const projectName = id => data.projects.find(p=>p.id===id)?.name ?? 'Sin proyect
 const tags = task => task.tags.map(tag=>'<span class="chip">'+esc(tag)+'</span>').join('');
 const warning = task => overdue(task)?'<span class="overdue" role="img" aria-label="Contenido atrasado" title="Contenido atrasado"></span>':'';
 const commentReadKey = () => key+'-comments-'+activeClient+'-'+role;
+const notificationKey=()=>key+'-notifications-'+role+(role==='client'?'-'+activeClient:'');
+function readNotificationClear(){try{return localStorage.getItem(notificationKey())||'';}catch{return '';}}
+function readNotificationReads(){try{return new Set(JSON.parse(localStorage.getItem(notificationKey()+'-read'))||[]);}catch{return new Set();}}
+function notificationId(clientId,comment){return clientId+':'+(comment.id||comment.date);}
+function notificationStamp(comment){return comment.notifiedAt||comment.date||'';}
+function saveNotificationReads(){try{localStorage.setItem(notificationKey()+'-read',JSON.stringify([...notificationReadIds].slice(-120)));}catch{}}
+function notificationSources(){
+  if(role==='admin') return [...new Set([...Object.keys(clients),...notificationPanels.keys()])].map(id=>[id,notificationPanels.get(id)||clients[id]]).filter(([,panel])=>panel);
+  return [[activeClient,data]];
+}
+function notificationItems(){
+  if(!role) return [];
+  return notificationSources().flatMap(([clientId,panel])=>(panel.tasks||[]).flatMap(task=>(task.comments||[])
+    .filter(comment=>commentRole(comment)!==role && (role==='admin'||comment.notifyClient===true) && notificationStamp(comment)>notificationClearedAt && !notificationReadIds.has(notificationId(clientId,comment)))
+    .map(comment=>({clientId,company:panel.company,task,comment})))).sort((a,b)=>notificationStamp(b.comment).localeCompare(notificationStamp(a.comment))).slice(0,12);
+}
+function notificationPanelHtml(){
+  const items=notificationItems();
+  return `<div class="notification-popover"><div class="notification-head"><strong>Notificaciones</strong>${items.length?'<button type="button" data-action="notifications-clear">Borrar todo</button>':''}</div>
+    ${items.length?`<div class="notification-list">${items.map(({clientId,company,task,comment})=>`<button type="button" class="notification-item" data-action="notification-open" data-client="${esc(clientId)}" data-id="${esc(task.id)}" data-comment="${esc(comment.id)}"><strong>${esc(role==='admin'?company:'Daniel Ae')} · ${esc(task.name)}</strong><span>${esc((comment.text||'Foto adjunta').slice(0,110))}</span><time datetime="${esc(notificationStamp(comment))}">${new Date(notificationStamp(comment)).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</time></button>`).join('')}</div>`:'<p class="notification-empty">No hay avisos nuevos.</p>'}</div>`;
+}
+function notificationControl(){
+  const count=notificationItems().length;
+  return `<details class="notifications"><summary class="square" aria-label="Notificaciones${count?' ('+count+')':''}" title="Notificaciones">${icon('bell')}${count?`<span class="notification-count">${count}</span>`:''}</summary>${notificationPanelHtml()}</details>`;
+}
+function refreshNotifications(){
+  const control=app.querySelector('.notifications');
+  if(!control) return;
+  const count=notificationItems().length;
+  control.querySelector('summary').setAttribute('aria-label',`Notificaciones${count?' ('+count+')':''}`);
+  control.querySelector('.notification-count')?.remove();
+  if(count) control.querySelector('summary').insertAdjacentHTML('beforeend',`<span class="notification-count">${count}</span>`);
+  control.querySelector('.notification-popover').outerHTML=notificationPanelHtml();
+}
+function syncNotificationWatches(){
+  if(!onlinePortal||role!=='admin'||!cloud) return;
+  for(const [id,stop] of notificationStops) if(!Object.hasOwn(clients,id)){stop();notificationStops.delete(id);notificationPanels.delete(id);}
+  for(const id of Object.keys(clients)) {
+    if(notificationStops.has(id)) continue;
+    let workspace=clients[id],incoming=[];
+    notificationStops.set(id,cloud.watch(id,true,(kind,value)=>{
+      if(kind==='panel') workspace=value;
+      else incoming=value;
+      if(!workspace)return;
+      notificationPanels.set(id,{...workspace,tasks:(workspace.tasks||[]).map(task=>({...task,comments:[...(task.comments||[]).filter(c=>!c.remote),...incoming.filter(c=>c.taskId===task.id).map(c=>({...c,author:workspace.company}))]}))});
+      refreshNotifications();
+    },error=>console.error('[Notificaciones]',error)));
+  }
+}
+function stopNotificationWatches(){for(const stop of notificationStops.values())stop();notificationStops.clear();notificationPanels.clear();}
 function latestIncomingComment(task) {
   const comments=task.comments??[];
   for (let i=comments.length-1;i>=0;i--) {
     const comment=comments[i];
-    const authorRole=comment.authorRole??(!comment.author||comment.author==='Administración'?'admin':'client');
-    if (authorRole!==role) return comment.id??comment.date+'-'+i;
+    const authorRole=commentRole(comment);
+    if (authorRole!==role && (role==='admin'||comment.notifyClient===true) && notificationStamp(comment)>notificationClearedAt && !notificationReadIds.has(notificationId(activeClient,comment))) return comment.id??comment.date+'-'+i;
   }
   return null;
 }
@@ -249,9 +321,9 @@ function unreadCommentDot(task) {
 }
 function readComments(task) {
   const incoming=latestIncomingComment(task);
-  if (!incoming||incoming===commentReads[task.id]) return;
-  commentReads[task.id]=incoming;
-  try { localStorage.setItem(commentReadKey(),JSON.stringify(commentReads)); } catch {}
+  for(const comment of task.comments||[]) if(commentRole(comment)!==role && (role==='admin'||comment.notifyClient===true)) notificationReadIds.add(notificationId(activeClient,comment));
+  saveNotificationReads();refreshNotifications();
+  if(incoming){commentReads[task.id]=incoming;try {localStorage.setItem(commentReadKey(),JSON.stringify(commentReads));} catch {}}
   app.querySelectorAll('[data-unread-task="'+CSS.escape(task.id)+'"]').forEach(dot=>dot.remove());
   dialog.querySelectorAll('[data-unread-task="'+CSS.escape(task.id)+'"]').forEach(dot=>dot.remove());
 }
@@ -282,13 +354,13 @@ const empty = message => '<p class="empty">'+message+'</p>';
 function login() {
   const demoClient = Object.values(clients).some(client=>client.clientCode==='cliente123');
   const demo = !onlinePortal && (demoClient || adminCode==='admin123');
-  app.innerHTML = `<div class="login"><section class="login-art">${brand}<div><h1>Portal de clientes</h1><p>Calendario, proyectos y facturas en un solo lugar.</p></div><footer>Ae Project Studio</footer></section>
+  app.innerHTML = `<div class="login"><section class="login-art">${brand}<div><h1>Portal de clientes</h1><p>Calendario, proyectos y facturas en un solo lugar.</p></div><footer><a href="${instagram}" target="_blank" rel="noopener noreferrer" aria-label="Ae Project Studio en Instagram">Ae Project Studio</a></footer></section>
     <main class="login-main"><div class="login-theme">${themeButton()}</div><form id="login"><span class="eyebrow">Acceso al portal</span><h2>Inicia sesión</h2><p class="intro">Introduce tu clave personal para continuar.</p>
     <label class="field">Clave personal<input type="password" name="code" placeholder="Tu clave de acceso" required autocomplete="current-password"></label>
     <p id="login-error" role="alert" hidden>La clave no coincide. Inténtalo de nuevo.</p><button class="btn btn-primary">Entrar al portal</button>
-    ${onlinePortal?'<button type="button" class="btn btn-secondary" data-action="google">Administración · Entrar con Google</button>':''}
     ${!storageReady ? '<p class="empty">El almacenamiento local está deshabilitado en este navegador.</p>' : ''}
-    ${demo?`<div class="demo"><strong>Claves de prueba</strong>${demoClient?'<div><span>Cliente</span><code>cliente123</code></div>':''}${adminCode==='admin123'?'<div><span>Administrador</span><code>admin123</code></div>':''}</div>`:''}</form></main></div>`;
+    ${demo?`<div class="demo"><strong>Claves de prueba</strong>${demoClient?'<div><span>Cliente</span><code>cliente123</code></div>':''}${adminCode==='admin123'?'<div><span>Administrador</span><code>admin123</code></div>':''}</div>`:''}</form>
+    ${onlinePortal?'<div class="login-admin"><details><summary>Acceso al equipo</summary><div class="login-admin-menu"><p>Solo para administración</p><button type="button" class="btn btn-secondary" data-action="google">Entrar con Google</button></div></details></div>':''}</main></div>`;
 }
 function accountMenu(admin) {
   return `<details class="account"><summary class="avatar profile-button" aria-label="Menú de usuario" title="Menú de usuario">${icon('user')}</summary>
@@ -307,6 +379,7 @@ function render(transition=false) {
     const admin = role==='admin';
     app.innerHTML = `<main class="content${transition?' view-enter':''}">${!admin&&data.closed?closedSummary():view==='board'?board(admin):billing(admin)}</main>`;
   }
+  if(role==='admin') syncNotificationWatches();
   syncBackNavigation();
 }
 // An extra same-URL entry exists only while there is a layer to dismiss.
@@ -314,9 +387,10 @@ function render(transition=false) {
 const backMarker = 'aePortalBack';
 let removingBackEntry = false;
 function backLayer() {
+  if(photoLightbox.open) return photoLightbox;
   if(decision?.open) return decision;
   if (dialog.open) return dialog.querySelector('.floating-control[open]')??dialog;
-  return app.querySelector('.floating-control[open],.account[open]');
+  return app.querySelector('.floating-control[open],.account[open],.notifications[open]');
 }
 function syncBackNavigation() {
   if (removingBackEntry) return;
@@ -339,7 +413,8 @@ window.addEventListener('popstate',()=>{
     return;
   }
   const layer=backLayer();
-  if (layer===decision && decision) decision.close('cancel');
+  if (layer===photoLightbox) photoLightbox.close();
+  else if (layer===decision && decision) decision.close('cancel');
   else if (layer===dialog) dialog.close();
   else if (layer) {
     layer.open=false;
@@ -366,6 +441,7 @@ function tagCatalog() {
 function matchesTag(task) {
   return !activeTag || task.tags.some(tag=>tagKey(tag)===activeTag);
 }
+const matchesSchedule = task => matchesTag(task) && (scheduleMode==='published' ? task.status==='Publicada' && (!scheduleProject||task.project===scheduleProject) : task.status!=='Publicada');
 function tagFilters(catalog) {
   if (!catalog.length) return '';
   return `<div class="tag-filter"><span class="tag-filter-icon" aria-hidden="true">#</span>${styledSelect('Filtrar fichas por etiqueta',[['','Todas las etiquetas'],...catalog.map(({key,label})=>[key,label])],activeTag,'id="tag-filter"')}</div>`;
@@ -374,31 +450,46 @@ function board(admin) {
   const catalog = tagCatalog().filter(tag=>tag.count);
   if (activeTag && !catalog.some(tag=>tag.key===activeTag)) activeTag='';
   const visible = data.tasks.filter(matchesTag);
+  const scheduleProjects=data.projects.filter(project=>visible.some(task=>task.project===project.id));
+  if(scheduleProject&&!scheduleProjects.some(project=>project.id===scheduleProject)) scheduleProject='';
+  const scheduleScope=visible.filter(task=>scheduleMode!=='published'||!scheduleProject||task.project===scheduleProject);
+  const scheduleAll = visible.filter(matchesSchedule);
+  const scheduleShown = scheduleExpanded?scheduleAll:scheduleAll.slice(0,8);
+  const publishedTotal=scheduleScope.filter(task=>task.status==='Publicada').length;
+  const pendingTotal=scheduleScope.length-publishedTotal;
+  const projectCards=data.projects.map(p=>{
+    const tasks=data.tasks.filter(t=>t.project===p.id);
+    const done=tasks.filter(t=>t.status==='Publicada').length;
+    const percent=tasks.length?Math.round(done/tasks.length*100):0;
+    return {complete:tasks.length>0&&done===tasks.length,html:`<button type="button" class="project" data-action="project-open" data-id="${esc(p.id)}"><span class="project-head"><strong>${esc(p.name)}</strong><span>${percent}%</span></span><progress value="${percent}" max="100" aria-label="Progreso de ${esc(p.name)}"></progress><small>${done} de ${tasks.length} publicadas</small></button>`};
+  });
+  const openProjects=projectCards.filter(p=>!p.complete);
+  const completedProjects=projectCards.filter(p=>p.complete);
   const active = data.tasks.filter(t=>t.date.slice(0,7)===iso(month).slice(0,7));
   const published = active.filter(t=>t.status==='Publicada').length;
   const pending = data.invoices.filter(i=>missingPrices(i)).length;
   const metrics = [['calendar',active.length,'Fichas del mes'],['check',published,'Publicadas este mes'],['layers',data.projects.length,'Proyectos']];
   return `<div class="hero"><div><p class="eyebrow">Panel de contenido</p><h1>${esc(data.company)}</h1><p>Planificación editorial y avance de proyectos</p></div>
-    <div class="hero-tools">${admin?'<button class="btn btn-primary" data-action="task-new">'+icon('plus')+' Nueva ficha</button>':''}${themeButton()}${accountMenu(admin)}</div></div>
+    <div class="hero-tools">${admin?'<button class="btn btn-primary" data-action="task-new">'+icon('plus')+' Nueva ficha</button>':''}${themeButton()}${notificationControl()}${accountMenu(admin)}</div></div>
     <div class="metrics">${metrics.map(([glyph,count,label])=>`<div class="card metric"><div class="metric-icon">${icon(glyph)}</div><div><strong>${count}</strong><p>${label}</p></div></div>`).join('')}</div>
     ${admin&&pending?`<button class="invoice-alert" data-action="invoice-alert"><span class="overdue" aria-hidden="true"></span>${pending} ${pending===1?'factura con precios pendientes':'facturas con precios pendientes'}</button>`:''}
     ${tagFilters(catalog)}
-    <div class="board"><section class="card panel schedule-panel"><div class="panel-head"><div><h2>Schedule</h2><p>${visible.length} ${visible.length===1?'ficha':'fichas'}</p></div>
-    ${admin?button('plus','Añadir ficha','task-new'):''}</div><div class="task-list">${visible.map((t,i)=>`<article class="task" data-task="${esc(t.id)}" data-color="${tones[t.status]}" draggable="${admin}">
+    <div class="board"><button type="button" class="btn btn-secondary mobile-schedule-button" data-action="schedule-toggle" aria-expanded="${scheduleVisible}">${scheduleVisible?'Ocultar':'Ver'} agenda de trabajo</button><section class="card panel schedule-panel" data-mobile-visible="${scheduleVisible}"><div class="panel-head"><div><h2>Agenda de trabajo</h2><p>${pendingTotal} pendientes · ${publishedTotal} publicadas</p></div>
+    ${admin?button('plus','Añadir ficha','task-new'):''}</div>
+    <div class="schedule-filters" role="group" aria-label="Mostrar fichas en la agenda"><button type="button" data-action="schedule-mode" data-id="pending" aria-pressed="${scheduleMode==='pending'}">Pendientes</button><button type="button" data-action="schedule-mode" data-id="published" aria-pressed="${scheduleMode==='published'}">Publicadas</button></div>
+    ${scheduleMode==='published'&&scheduleProjects.length>1?`<div class="schedule-project"><span>Proyecto</span>${styledSelect('Filtrar agenda por proyecto',[['','Todos los proyectos'],...scheduleProjects.map(project=>[project.id,project.name])],scheduleProject,'id="schedule-project"')}</div>`:''}
+    <div class="task-list">${scheduleShown.map((t,i)=>`<article class="task" data-task="${esc(t.id)}" data-color="${tones[t.status]}" draggable="${admin}">
       <button class="task-main" data-action="task" data-id="${esc(t.id)}"><strong>${warning(t)}${unreadCommentDot(t)}${esc(t.name)}</strong><time datetime="${esc(t.date)}">${displayDate(t.date)}</time> · <span>${statusMark(t.status)}</span><div>${tags(t)}</div></button>
       ${admin?`<div class="task-controls"><button aria-label="Subir ${esc(t.name)}" data-action="up" data-id="${esc(t.id)}" ${i===0?'disabled':''}>↑</button>
-      <button aria-label="Bajar ${esc(t.name)}" data-action="down" data-id="${esc(t.id)}" ${i===visible.length-1?'disabled':''}>↓</button></div>`:''}</article>`).join('') || empty('Todavía no hay fichas.')}</div></section>
+      <button aria-label="Bajar ${esc(t.name)}" data-action="down" data-id="${esc(t.id)}" ${i===scheduleShown.length-1?'disabled':''}>↓</button></div>`:''}</article>`).join('') || empty(scheduleMode==='published'?'Todavía no hay fichas publicadas.':'No hay fichas pendientes.')}</div>
+    ${scheduleAll.length>8?`<button type="button" class="btn btn-secondary schedule-more" data-action="schedule-more">${scheduleExpanded?'Mostrar menos':'Ver todas las '+scheduleAll.length+' fichas'}</button>`:''}</section>
     <div><section class="card panel calendar-panel"><div class="panel-head"><div><h2>Calendario de contenido</h2>${admin?'<p>Selecciona un día para crear una ficha o arrastra una ficha para reprogramarla.</p>':''}</div></div>
     <div class="panel-head"><span class="month">${monthName.format(month)}</span><div class="actions">
     ${button('back','Mes anterior','prev')}<button class="btn btn-secondary btn-sm" data-action="today">Hoy</button>${button('next','Mes siguiente','next')}</div></div>
     ${calendar(admin,visible)}
     </section><section class="card panel projects"><div class="panel-head"><div><h2>Progreso por proyecto</h2><p>Fichas publicadas sobre el total de cada proyecto</p></div>
-    ${admin?button('plus','Añadir proyecto','project-new'):''}</div><div class="projects-grid">${data.projects.map(p=>{
-      const tasks = data.tasks.filter(t=>t.project===p.id);
-      const done = tasks.filter(t=>t.status==='Publicada').length;
-      const percent = tasks.length?Math.round(done/tasks.length*100):0;
-      return `<button type="button" class="project" data-action="project-open" data-id="${esc(p.id)}"><span class="project-head"><strong>${esc(p.name)}</strong><span>${percent}%</span></span><progress value="${percent}" max="100" aria-label="Progreso de ${esc(p.name)}"></progress><small>${done} de ${tasks.length} publicadas</small></button>`;
-    }).join('')||empty('Todavía no hay proyectos.')}</div></section></div></div>`;
+    ${admin?button('plus','Añadir proyecto','project-new'):''}</div><div class="projects-grid">${openProjects.map(p=>p.html).join('')||empty(completedProjects.length?'Todos los proyectos tienen sus fichas publicadas.':'Todavía no hay proyectos.')}</div>
+    ${completedProjects.length?`<details class="completed-projects"><summary>Proyectos finalizados <span>${completedProjects.length}</span></summary><div class="projects-grid">${completedProjects.map(p=>p.html).join('')}</div></details>`:''}</section></div></div>`;
 }
 function calendar(admin,visible) {
   const first = new Date(+month);
@@ -423,7 +514,7 @@ function billing(admin) {
   const drafts = data.invoices.filter(i=>i.draft).length;
   const months = [...new Set(category.map(i=>i.date.slice(0,7)))].sort().reverse();
   const projects = projectOptions().filter(([id])=>category.some(i=>i.project===id));
-  return `<div class="hero"><div><p class="eyebrow">Perfil del cliente</p><h1>Facturas</h1><p>${esc(data.company)}</p></div><div class="hero-tools">${admin?'<button class="btn btn-primary" data-action="invoice-new">'+icon('plus')+' Nueva factura</button>':''}${themeButton()}${accountMenu(admin)}</div></div>
+  return `<div class="hero"><div><p class="eyebrow">Perfil del cliente</p><h1>Facturas</h1><p>${esc(data.company)}</p></div><div class="hero-tools">${admin?'<button class="btn btn-primary" data-action="invoice-new">'+icon('plus')+' Nueva factura</button>':''}${themeButton()}${notificationControl()}${accountMenu(admin)}</div></div>
     <div class="billing"><section class="card panel billing-controls">
     <div class="invoice-segments${admin?' with-drafts':''}" role="group" aria-label="Categoría de facturas">${[['Servicio','Planes y proyectos'],['Publicidad','Campañas de publicidad'],...(admin?[['Borradores','Borradores · '+drafts]]:[])].map(([id,label])=>
       `<button type="button" data-action="invoice-category" data-id="${id}" aria-pressed="${id===invoiceType}">${label}</button>`).join('')}</div>
@@ -501,6 +592,7 @@ function clearPhotoUrls() {
   photoUrls.clear();
 }
 dialog.addEventListener('close',()=>{
+  if(photoLightbox.open)photoLightbox.close();
   if (!dialog.open) { clearPhotoUrls(); pendingTaskDate=''; }
   syncBackNavigation();
   refreshCommentIndicators();
@@ -512,7 +604,7 @@ function loadPhotos() {
   for (const [img,url] of photoUrls) {
     if (!img.isConnected) { URL.revokeObjectURL(url); photoUrls.delete(img); }
   }
-  dialog.querySelectorAll('img[data-photo]:not([data-photo-loaded])').forEach(async img=>{
+  document.querySelectorAll('#dialog img[data-photo]:not([data-photo-loaded]),.photo-lightbox img[data-photo]:not([data-photo-loaded])').forEach(async img=>{
     img.dataset.photoLoaded='true';
     try {
       if(onlinePortal){
@@ -535,14 +627,80 @@ function photoGallery(photos=[],scope='') {
     ${scope?`<button class="square photo-remove" type="button" data-action="photo-remove" data-id="${esc(p.id)}" data-scope="${scope}" aria-label="Quitar ${esc(p.name)}">${icon('close')}</button>`:''}
     </figure>`).join('')}</div>`;
 }
+function attachmentList(photos=[],editable=false) {
+  const items=photos.filter(p=>p && typeof p.id==='string' && typeof p.name==='string');
+  return `<section class="task-attachments" data-attachments><div class="attachment-heading"><h3>Adjuntos <span>${items.length||''}</span></h3>${editable?'<button type="button" class="btn btn-secondary btn-sm" data-action="task-attach">Añadir</button>':''}</div>
+    ${items.length?`<div class="attachment-list">${items.map(p=>`<div class="attachment-row"><button type="button" class="attachment-focus" data-action="attachment-focus" data-id="${esc(p.id)}" aria-label="Ver ${esc(p.name)}"><img ${onlinePortal&&/^https:\/\/i\.ibb\.co\//.test(p.url)?'src="'+esc(p.url)+'" loading="lazy"':'data-photo="'+esc(p.id)+'"'} alt=""><span>${esc(p.name)}</span></button>${editable?`<button type="button" class="attachment-remove" data-action="photo-remove" data-id="${esc(p.id)}" data-scope="task" aria-label="Quitar ${esc(p.name)}">×</button>`:''}</div>`).join('')}</div>`:'<p class="attachment-empty">Todavía no hay adjuntos.</p>'}</section>`;
+}
+function taskPhotoGroups(photos) {
+  const groups=[];
+  for(const photo of photos.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string')){
+    const previous=groups.at(-1);
+    const closeInTime=photo.addedAt&&previous?.stamp&&Math.abs(Date.parse(photo.addedAt)-Date.parse(previous.stamp))<1000;
+    const sameBatch=photo.batchId&&previous?.batchId===photo.batchId;
+    if(previous&&(sameBatch||(!photo.batchId&&!previous.batchId&&(closeInTime||!photo.addedAt&&!previous.stamp))))previous.photos.push(photo);
+    else groups.push({photos:[photo],stamp:photo.addedAt||'',batchId:photo.batchId||''});
+  }
+  return groups.flatMap(group=>group.photos.length>2?[group]:group.photos.map(photo=>({photos:[photo],stamp:photo.addedAt||'',batchId:photo.batchId||''})));
+}
+function taskPhotoActivity(group) {
+  const photos=group.photos;
+  return `<article class="task-photo-feed"><div class="comment-meta"><button type="button" class="photo-group-open" data-action="photo-lightbox" data-id="${esc(photos[0].id)}" aria-label="Abrir ${photos.length} ${photos.length===1?'foto':'fotos'} en grande">Daniel Ae adjuntó ${photos.length===1?'una foto':photos.length+' fotos'}</button>${group.stamp?`<time datetime="${esc(group.stamp)}">${new Date(group.stamp).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</time>`:''}</div>
+    <div class="photo-carousel" data-carousel>${photos.map((p,i)=>`<figure class="task-photo-card" data-attachment-photo="${esc(p.id)}" ${i?'hidden':''}><img ${onlinePortal&&/^https:\/\/i\.ibb\.co\//.test(p.url)?'src="'+esc(p.url)+'" loading="lazy"':'data-photo="'+esc(p.id)+'"'} alt="${esc(p.name)}"><figcaption>${esc(p.name)}</figcaption></figure>`).join('')}
+    ${photos.length>2?`<div class="photo-carousel-controls"><button type="button" data-action="photo-prev" aria-label="Foto anterior">‹</button><span data-carousel-count>1 de ${photos.length}</span><button type="button" data-action="photo-next" aria-label="Foto siguiente">›</button></div>`:''}</div></article>`;
+}
+function showCarouselPhoto(carousel,index) {
+  const cards=[...carousel.querySelectorAll('[data-attachment-photo]')];
+  if(!cards.length)return;
+  const selected=(index+cards.length)%cards.length;
+  cards.forEach((card,i)=>card.hidden=i!==selected);
+  const count=carousel.querySelector('[data-carousel-count]');
+  if(count)count.textContent=`${selected+1} de ${cards.length}`;
+}
+function renderPhotoLightbox(){
+  const photo=lightboxPhotos[lightboxIndex];
+  if(!photo)return;
+  photoLightbox.innerHTML=`<div class="photo-lightbox-inner"><header><div><small>Adjunto ${lightboxIndex+1} de ${lightboxPhotos.length}</small><h2>${esc(photo.name)}</h2></div><button type="button" class="square" data-lightbox="close" aria-label="Cerrar visor">${icon('close')}</button></header>
+    <div class="photo-lightbox-stage">${lightboxPhotos.length>1?'<button type="button" data-lightbox="prev" aria-label="Foto anterior">‹</button>':''}<img ${onlinePortal&&/^https:\/\/i\.ibb\.co\//.test(photo.url)?'src="'+esc(photo.url)+'"':'data-photo="'+esc(photo.id)+'"'} alt="${esc(photo.name)}">${lightboxPhotos.length>1?'<button type="button" data-lightbox="next" aria-label="Foto siguiente">›</button>':''}</div></div>`;
+  loadPhotos();
+}
+function openPhotoLightbox(id){
+  const group=taskPhotoGroups(taskPhotos).find(batch=>batch.photos.some(photo=>photo.id===id));
+  if(!group)return;
+  lightboxPhotos=group.photos;
+  lightboxIndex=Math.max(0,group.photos.findIndex(photo=>photo.id===id));
+  renderPhotoLightbox();
+  photoLightbox.showModal();
+  syncBackNavigation();
+  photoLightbox.querySelector('[data-lightbox="close"]')?.focus();
+}
+photoLightbox.addEventListener('click',event=>{
+  if(event.target===photoLightbox){photoLightbox.close();return;}
+  const action=event.target.closest('[data-lightbox]')?.dataset.lightbox;
+  if(action==='close')photoLightbox.close();
+  else if(action==='prev'||action==='next'){
+    lightboxIndex=(lightboxIndex+(action==='next'?1:-1)+lightboxPhotos.length)%lightboxPhotos.length;
+    renderPhotoLightbox();
+  }
+});
+photoLightbox.addEventListener('keydown',event=>{
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+    event.preventDefault();lightboxIndex=(lightboxIndex+(event.key==='ArrowRight'?1:-1)+lightboxPhotos.length)%lightboxPhotos.length;renderPhotoLightbox();
+  }
+});
+photoLightbox.addEventListener('close',()=>{if(dialog.open)loadPhotos();syncBackNavigation();});
 function photoControl(scope) {
   const label=scope==='task'?'Adjuntar fotos a la ficha':'Adjuntar fotos al comentario';
-  return `<label class="btn btn-secondary plan-upload photo-attach" title="${label}" aria-label="${label}">${icon('clip')}<span class="sr-only">${label}</span><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-photo-scope="${scope}" aria-label="${label}"></label>`;
+  return `<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-photo-scope="${scope}" aria-label="${label}">`;
 }
 function updatePhotoEditor(scope) {
-  const container=dialog.querySelector('[data-photo-preview="'+scope+'"]');
+  const container=dialog.querySelector(scope==='task'?'[data-comments]':'[data-photo-preview="comment"]');
   if (!container) return;
-  container.innerHTML=photoGallery(scope==='task'?taskPhotos:commentPhotos,scope);
+  if(scope==='task') {
+    container.innerHTML=commentsHtml();
+    const list=dialog.querySelector('[data-attachments]');
+    if(list) list.outerHTML=attachmentList(taskPhotos,true);
+  } else container.innerHTML=photoGallery(commentPhotos,scope);
   loadPhotos();
   updateCommentButton();
 }
@@ -559,7 +717,8 @@ async function attachPhotos(field) {
   for(const file of files){
     if(!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)||!file.size||file.size>8*1024*1024){tell('Usa imágenes válidas de hasta 8 MB.');return;}
   }
-  const refs=files.map(file=>({id:uid(),name:file.name,type:file.type,size:file.size}));
+  const addedAt=Date.now(),batchId=uid();
+  const refs=files.map((file,i)=>({id:uid(),name:file.name,type:file.type,size:file.size,...(scope==='task'?{addedAt:new Date(addedAt+i).toISOString(),batchId}:{})}));
   selected.push(...refs);
   field.value='';
   updatePhotoEditor(scope);
@@ -582,7 +741,41 @@ async function attachPhotos(field) {
 function updateCommentButton() {
   const field=dialog.querySelector('#comment-input');
   const submit=dialog.querySelector('[data-action="comment-add"]');
-  if (field&&submit) submit.hidden=!(field.value.trim()||commentPhotos.length);
+  if (field&&submit) {
+    submit.hidden=!(field.value.trim()||commentPhotos.length);
+    submit.textContent=editingCommentId?'Guardar cambios':'Guardar comentario';
+  }
+}
+function richEditorElement(scope){return dialog.querySelector('[data-editor="'+scope+'"]');}
+function openRichEditor(scope){
+  const editor=richEditorElement(scope);if(!editor)return;
+  const text=editor.querySelector('textarea');
+  editor.dataset.original=text.value;
+  editor.querySelector('.editor-collapsed').hidden=true;
+  editor.querySelector('.editor-expanded').hidden=false;
+  text.focus();
+}
+function closeRichEditor(scope,restore=false){
+  const editor=richEditorElement(scope);if(!editor)return;
+  const text=editor.querySelector('textarea');
+  if(restore)text.value=editor.dataset.original||'';
+  const preview=editor.querySelector('.editor-collapsed');
+  preview.innerHTML=editorPreview(scope,text.value);
+  editor.querySelector('.editor-expanded').hidden=true;
+  preview.hidden=false;
+  preview.querySelector('[data-action="editor-open"]')?.focus();
+  updateCommentButton();
+}
+function formatEditor(scope,format){
+  const field=richEditorElement(scope)?.querySelector('textarea');if(!field)return;
+  const start=field.selectionStart,end=field.selectionEnd,selection=field.value.slice(start,end);
+  let replacement=selection,inside=0;
+  if(format==='clear') replacement=selection.replace(/\*\*|~~|`|\*/g,'').replace(/^(?:\s*[-*]\s+|\s*\d+\.\s+)/gm,'');
+  else if(format==='bullet'||format==='number') replacement=(selection||'Elemento').split('\n').map((line,i)=>(format==='bullet'?'- ':(i+1)+'. ')+line).join('\n');
+  else {const marker={bold:'**',italic:'*',strike:'~~',code:'`'}[format];if(!marker)return;replacement=marker+selection+marker;inside=marker.length;}
+  field.setRangeText(replacement,start,end,'end');
+  if(inside&&!selection)field.setSelectionRange(start+inside,start+inside);
+  field.focus();field.dispatchEvent(new Event('input',{bubbles:true}));
 }
 const field = (label,control) => control.startsWith('<details')?'<div class="field"><span>'+label+'</span>'+control+'</div>':'<label class="field">'+label+control+'</label>';
 const input = (name,value,attrs='required') => '<input name="'+name+'" value="'+esc(value)+'" '+attrs+'>';
@@ -595,6 +788,59 @@ function styledSelect(label,items,value,attributes) {
     <div class="choice-options">${items.map(([id,text])=>`<button type="button" data-action="select-option" data-value="${esc(id)}" aria-pressed="${id===selected[0]}">${esc(text)}</button>`).join('')}</div></details>`;
 }
 const area = notes => '<textarea name="notes" maxlength="1500">'+esc(notes)+'</textarea>';
+function formatInline(value){
+  const protectedHtml=[];
+  const keep=html=>{protectedHtml.push(html);return '\u0000'+(protectedHtml.length-1)+'\u0000';};
+  let html=String(value).replace(/`([^`\n]+)`/g,(_,body)=>keep('<code>'+esc(body)+'</code>'));
+  html=html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi,(match,label,markdownUrl,bare)=>{
+    let url=markdownUrl||bare,suffix='';
+    if(bare)while(/[.,!?;:)\]]$/.test(url)){suffix=url.slice(-1)+suffix;url=url.slice(0,-1);}
+    try{
+      const target=new URL(url.startsWith('www.')?'https://'+url:url);
+      if(target.protocol!=='https:'&&target.protocol!=='http:')return match;
+      return keep('<a href="'+esc(target.href)+'" target="_blank" rel="noopener noreferrer">'+esc(label||url)+'</a>')+suffix;
+    }catch{return match;}
+  });
+  html=esc(html);
+  html=html.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g,'<em>$1</em>')
+    .replace(/~~([^~\n]+)~~/g,'<s>$1</s>');
+  return html.replace(/\u0000(\d+)\u0000/g,(_,index)=>protectedHtml[Number(index)]);
+}
+function renderFormatted(value){
+  const lines=String(value||'').split(/\r?\n/);
+  let html='',list='';
+  const close=()=>{if(list){html+='</'+list+'>';list='';}};
+  for(const line of lines){
+    const ordered=line.match(/^\s*\d+\.\s+(.+)$/);
+    const bullet=line.match(/^\s*[-*]\s+(.+)$/);
+    const kind=ordered?'ol':bullet?'ul':'';
+    if(kind){if(list!==kind){close();html+='<'+kind+'>';list=kind;}html+='<li>'+formatInline((ordered||bullet)[1])+'</li>';continue;}
+    close();
+    if(line.trim())html+='<p>'+formatInline(line)+'</p>';
+  }
+  close();return html;
+}
+function editorPreview(scope,value){
+  const label=scope==='comment'?'Escribe un comentario…':'Añade una descripción más detallada…';
+  if(!value.trim())return '<button type="button" class="editor-empty" data-action="editor-open" data-scope="'+scope+'">'+label+'</button>';
+  return '<div class="formatted-copy editor-preview-copy">'+renderFormatted(value)+'</div><button type="button" class="editor-edit" data-action="editor-open" data-scope="'+scope+'">Editar '+(scope==='comment'?'comentario':'descripción')+'</button>';
+}
+function editorToolbar(scope){
+  const tools=[['bold','B','Negrita'],['italic','I','Cursiva'],['strike','S','Tachado'],['code','&lt;/&gt;','Código'],['clear','Tx','Quitar formato'],['bullet','• ≡','Lista con viñetas'],['number','1. ≡','Lista numerada']];
+  return '<div class="editor-toolbar" role="toolbar" aria-label="Formato del texto">'+tools.map(([format,face,label])=>
+    '<button type="button" data-action="editor-format" data-format="'+format+'" data-scope="'+scope+'" aria-label="'+label+'" title="'+label+'">'+face+'</button>').join('')+
+    '<button type="button" data-action="editor-image" data-scope="'+scope+'" aria-label="Adjuntar imagen" title="Adjuntar imagen">'+icon('image')+'</button></div>';
+}
+function richEditor(scope,value='',limit=1500){
+  const comment=scope==='comment';
+  const placeholder=comment?'Escribe un comentario…':'Añade una descripción más detallada…';
+  return '<div class="rich-editor" data-editor="'+scope+'"><div class="editor-collapsed">'+editorPreview(scope,value)+'</div>'+
+    '<div class="editor-expanded" hidden>'+editorToolbar(scope)+'<textarea '+(comment?'id="comment-input"':'name="notes"')+' maxlength="'+limit+'" aria-label="'+(comment?'Escribe un comentario':'Descripción de la ficha')+'" placeholder="'+placeholder+'">'+esc(value)+'</textarea>'+
+    '<div data-photo-preview="'+scope+'"></div><p class="photo-feedback" data-photo-feedback="'+scope+'" role="status"></p>'+photoControl(scope)+
+    '<div class="editor-actions">'+(comment&&role==='admin'?'<label class="comment-notify"><input type="checkbox" data-notify-client> Avisar al cliente</label>':'')+(comment?'<button type="button" class="btn btn-primary btn-sm" data-action="comment-add" hidden>Guardar comentario</button>':'<button type="button" class="btn btn-primary btn-sm" data-action="editor-done" data-scope="task">Listo</button>')+
+    '<button type="button" class="btn btn-secondary btn-sm" data-action="editor-cancel" data-scope="'+scope+'">Cancelar</button></div></div></div>';
+}
 const privateArea = (name,value) => '<textarea name="'+name+'" maxlength="3000" autocomplete="off">'+esc(value)+'</textarea>';
 const pairs = values => values.map(x=>[x,x]);
 const form = (type,id,fields,removable=false,submit='') => `<form data-form="${type}" data-id="${esc(id)}">${fields}<div class="dialog-actions">
@@ -602,6 +848,9 @@ const form = (type,id,fields,removable=false,submit='') => `<form data-form="${t
   <button type="button" class="btn btn-secondary" data-action="close">Cancelar</button>${submit||'<button class="btn btn-primary">Guardar</button>'}</div></form>`;
 const info = (label,value) => '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
 function taskDetail(t) {
+  draftComments=[...(t.comments||[])];
+  taskPhotos=[...(t.photos||[])];
+  editingCommentId=null;
   commentPhotos=[];
   modal('Detalle de ficha',`<div class="task-editor"><div class="detail task-detail" data-color="${tones[t.status]}">
     <div class="detail-cover"><span class="detail-glyph">${icon('file')}</span><div>
@@ -610,8 +859,8 @@ function taskDetail(t) {
     <div class="detail-meta"><span class="detail-glyph">${icon('calendar')}</span><div><small>Fecha programada</small><p>${displayDate(t.date)}</p></div>
     ${overdue(t)?'<span class="badge warning">Atrasada</span>':''}</div>
     ${t.tags.length?`<section class="detail-section"><h4>Etiquetas</h4><div class="tag-list">${tags(t)}</div></section>`:''}
-    ${t.notes?`<section class="detail-section"><h4>Descripción</h4><p class="long-copy">${esc(t.notes)}</p></section>`:''}
-    </div><div class="task-side">${t.photos?.length?`<section class="detail-section"><h4>Fotos de la ficha</h4>${photoGallery(t.photos)}</section>`:''}${commentPanel(t)}</div></div>`,'detail-dialog wide');
+    ${t.notes?`<section class="detail-section"><h4>Descripción</h4><div class="formatted-copy long-copy">${renderFormatted(t.notes)}</div></section>`:''}
+    ${attachmentList(t.photos)}</div><div class="task-side"><div class="task-side-heading"><h3>Actividad y fotos</h3><button type="button" class="btn btn-secondary btn-sm" data-action="toggle-details" aria-pressed="false">Ocultar imágenes</button></div>${commentPanel(t)}</div></div>`,'detail-dialog wide');
 }
 const statusMark = status => `<i class="tone-dot" data-color="${tones[status]}" aria-hidden="true"></i>${esc(status)}`;
 function choice(name,label,items,current) {
@@ -621,35 +870,102 @@ function choice(name,label,items,current) {
     `<button type="button" data-action="choose" data-value="${esc(value)}" aria-pressed="${value===active[0]}">${name==='status'?'<i class="tone-dot" data-color="'+tones[value]+'"></i>':''}${esc(text)}</button>`
   ).join('')}</div></details>`;
 }
-function commentsHtml(comments=draftComments) {
-  return comments.map(c=>`<article class="comment"><div class="comment-meta"><strong>${esc(c.author||'Administración')}</strong><time datetime="${esc(c.date)}">${new Date(c.date).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</time></div>
-    ${c.text?`<p>${esc(c.text)}</p>`:''}${photoGallery(c.photos)}</article>`).join('')||empty('Todavía no hay comentarios.');
+function commentsHtml(comments=draftComments,photos=taskPhotos) {
+  const events=[...comments.map((c,i)=>({kind:'comment',item:c,stamp:c.date||'',order:i})),
+    ...taskPhotoGroups(photos).map((group,i)=>({kind:'photo',item:group,stamp:group.stamp,order:i}))];
+  events.sort((a,b)=>b.stamp.localeCompare(a.stamp)||b.order-a.order);
+  return events.map(({kind,item:c})=>kind==='photo'?taskPhotoActivity(c):`<article class="comment" data-comment-id="${esc(c.id)}"><div class="comment-meta"><strong>${esc(commentAuthor(c))}</strong><div class="comment-meta-actions"><time datetime="${esc(c.date)}">${new Date(c.date).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</time>${canEditComment(c)?`<button type="button" class="comment-edit" data-action="comment-edit" data-id="${esc(c.id)}">Editar</button>`:''}${canDeleteComment(c)?`<button type="button" class="comment-edit comment-delete" data-action="comment-delete" data-id="${esc(c.id)}">Eliminar</button>`:''}</div></div>
+    ${c.text?`<div class="formatted-copy">${renderFormatted(c.text)}</div>`:''}${photoGallery(c.photos)}</article>`).join('')||empty('Todavía no hay actividad.');
+}
+function commentRole(c) {
+  return c.authorRole??(c.remote||c.author&&!['Administración','Daniel A E','Daniel Ae'].includes(c.author)?'client':'admin');
+}
+function commentAuthor(c) {
+  return commentRole(c)==='admin'?'Daniel Ae':data.company;
+}
+function canEditComment(c) {
+  return role==='admin' ? !c.remote && commentRole(c)==='admin' : role==='client' && c.remote && commentRole(c)==='client';
+}
+function canDeleteComment(c) {
+  return role==='admin'||(role==='client'&&c.remote&&commentRole(c)==='client');
+}
+function startCommentEdit(id) {
+  const comment=draftComments.find(c=>c.id===id);
+  if(!comment||!canEditComment(comment)) return;
+  editingCommentId=id;
+  commentPhotos=[...(comment.photos||[])];
+  const field=dialog.querySelector('#comment-input');
+  field.value=comment.text||'';
+  const notify=dialog.querySelector('[data-notify-client]');
+  if(notify) notify.checked=comment.notifyClient===true;
+  openRichEditor('comment');
+  updatePhotoEditor('comment');
+  updateCommentButton();
+}
+function cancelCommentEdit() {
+  editingCommentId=null;
+  commentPhotos=[];
+  const field=dialog.querySelector('#comment-input');
+  if(field) field.value='';
+  const notify=dialog.querySelector('[data-notify-client]');
+  if(notify) notify.checked=false;
+  updatePhotoEditor('comment');
+  closeRichEditor('comment');
+}
+async function deleteComment(id) {
+  const original=draftComments.find(c=>c.id===id);
+  if(!original||!canDeleteComment(original)) return;
+  if(!await confirmAction('¿Eliminar este comentario? Esta acción no se puede deshacer.','Eliminar comentario')) return;
+  const thread=dialog.querySelector('[data-thread]');
+  if(!thread?.isConnected||!draftComments.some(c=>c.id===id)) return;
+  const taskId=thread.dataset.thread;
+  if(taskId){
+    const latest=latestClients()[activeClient]??data;
+    const task=latest.tasks.find(t=>t.id===taskId);
+    if(!task||!task.comments?.some(c=>c.id===id&&canDeleteComment(c))) return;
+    const comments=task.comments.filter(c=>c.id!==id);
+    const updated={...latest,tasks:latest.tasks.map(t=>t.id===taskId?{...t,comments}:t)};
+    if(onlinePortal){
+      if(original.remote){
+        if(!await network(()=>cloud.deleteComment(activeClient,id))) return;
+      } else if(!await network(()=>cloud.write(activeClient,updated))) return;
+      clients[activeClient]=data=updated;
+    } else if(!persistClient(updated)) return;
+    draftComments=comments;
+    readComments({...task,comments});
+  } else draftComments=draftComments.filter(c=>c.id!==id);
+  thread.querySelector('[data-comments]').innerHTML=commentsHtml();
+  if(editingCommentId===id) cancelCommentEdit();
+  tell('Comentario eliminado.');
 }
 function commentPanel(t) {
-  return `<section class="comments" data-thread="${esc(t?.id)}"><h3>Comentarios</h3><div data-comments>${commentsHtml(t?.comments??[])}</div>
-    <label class="field"><textarea id="comment-input" aria-label="Escribe un comentario" maxlength="1000" placeholder="Escribe un comentario"></textarea></label>
-    <div data-photo-preview="comment"></div><p class="photo-feedback" data-photo-feedback="comment" role="status"></p>
-    <div class="comment-actions">${photoControl('comment')}<button type="button" class="btn btn-primary btn-sm" data-action="comment-add" hidden>Guardar comentario</button></div></section>`;
+  return `<section class="comments" data-thread="${esc(t?.id)}"><h3>Comentarios y actividad</h3>${richEditor('comment','',1000)}<div data-comments>${commentsHtml(t?.comments??[],t?.photos??taskPhotos)}</div></section>`;
 }
 function newComment(text) {
-  return {id:uid(),text,photos:[...commentPhotos],date:new Date().toISOString(),
-    authorRole:role,author:role==='admin'?'Administración':data.company};
+  const date=new Date().toISOString();
+  const notifyClient=role==='admin'&&dialog.querySelector('[data-notify-client]')?.checked===true;
+  return {id:uid(),text,photos:[...commentPhotos],date,
+    authorRole:role,author:role==='admin'?'Daniel Ae':data.company,
+    ...(role==='admin'?{notifyClient,...(notifyClient?{notifiedAt:date}:{})}:{})};
 }
 async function postComment() {
   const field=dialog.querySelector('#comment-input');
   if (!field||(!field.value.trim()&&!commentPhotos.length)) return;
   const id=field.closest('[data-thread]').dataset.thread;
-  const comment=newComment(field.value.trim());
+  const original=editingCommentId&&draftComments.find(c=>c.id===editingCommentId);
+  if(editingCommentId&&(!original||!canEditComment(original))){tell('No puedes editar este comentario.');return;}
+  const notifyClient=role==='admin'&&dialog.querySelector('[data-notify-client]')?.checked===true;
+  const comment=original?{...original,text:field.value.trim(),photos:[...commentPhotos],...(role==='admin'?{notifyClient,...(notifyClient&&!original.notifyClient?{notifiedAt:new Date().toISOString()}:{})}:{})}:newComment(field.value.trim());
   if (id) {
     const latest=latestClients()[activeClient]??data;
     const task=latest.tasks.find(t=>t.id===id);
     if (!task) { tell('La ficha ya no está disponible.'); return; }
-    const comments=[...(task.comments??[]),comment];
+    const comments=original?(task.comments??[]).map(c=>c.id===original.id?comment:c):[...(task.comments??[]),comment];
     const updated={...latest,tasks:latest.tasks.map(t=>t.id===id?{...t,comments}:t)};
     if(onlinePortal){
       if(role==='client'){
         comment.remote=true;
-        if(!await network(()=>cloud.comment(activeClient,id,comment))) return;
+        if(!await network(()=>original?cloud.updateComment(activeClient,comment):cloud.comment(activeClient,id,comment))) return;
       } else if(!await network(()=>cloud.write(activeClient,updated))) return;
       clients[activeClient]=data=updated;
     } else if(!persistClient(updated)) return;
@@ -657,53 +973,51 @@ async function postComment() {
     draftComments=comments;
   } else {
     if (role!=='admin') return;
-    draftComments.push(comment);
+    if(original) draftComments=draftComments.map(c=>c.id===original.id?comment:c);
+    else draftComments.push(comment);
   }
   dialog.querySelector('[data-comments]').innerHTML=commentsHtml();
-  field.value=''; commentPhotos=[];
-  updatePhotoEditor('comment');
-  field.focus();
+  cancelCommentEdit();
 }
 function taskForm(t,selectedDate) {
+  editingCommentId=null;
   draftTags = [...(t?.tags ?? [])];
   draftComments = [...(t?.comments ?? [])];
   taskPhotos=[...(t?.photos??[])]; commentPhotos=[];
   const stamp = t?.date??selectedDate??iso(month===thisMonth?now:month);
   modal(t?'Editar ficha':'Nueva ficha',form('task',t?.id,
-    '<div class="task-editor"><div class="task-fields">'+field('Nombre',input('name',t?.name,'required maxlength="100"'))+
+    '<div class="task-editor task-editor-form"><div class="task-fields"><label class="task-title-field"><span class="sr-only">Nombre de la ficha</span>'+input('name',t?.name,'required maxlength="100" placeholder="Nombre de la ficha" aria-label="Nombre de la ficha"')+'</label>'+
     `<div class="task-choices"><label class="btn btn-secondary date-choice"><small>Fecha</small><span data-date-label>${displayDate(stamp)}</span>${input('date',stamp,'required type="date" aria-label="Fecha"')}</label>
     ${choice('status','Estado',pairs(statuses),t?.status)}
-    ${choice('project','Proyecto',projectOptions(),t?.project)}</div>`+
-    `<fieldset class="tag-editor"><legend>Etiquetas</legend>
-      <div class="tag-list" data-tag-selected></div>
-      <details class="tag-manager floating-control"><summary class="btn btn-secondary btn-sm">Gestionar etiquetas</summary>
+    ${choice('project','Proyecto',projectOptions(),t?.project)}
+      <details class="tag-manager floating-control"><summary class="btn btn-secondary"><small>Etiquetas</small><span data-tag-count>Elegir</span></summary>
       <div class="tag-popover"><div class="panel-head"><h3>Etiquetas</h3>${button('close','Cerrar etiquetas','close-tags')}</div>
-      <input class="tag-search" type="search" id="tag-search" aria-label="Buscar etiquetas" placeholder="Buscar etiquetas…">
       <div class="tag-options" data-tag-suggestions></div>
       <details class="tag-create"><summary class="btn btn-secondary btn-sm">Crear una etiqueta nueva</summary>
       <div class="tag-entry"><input id="tag-input" aria-label="Nombre de la etiqueta" placeholder="Nombre de la etiqueta" maxlength="60" autocomplete="off">
       <button type="button" class="btn btn-primary btn-sm" data-action="add-tag">Crear</button></div></details>
-      <p class="tag-feedback" role="status"></p></div></details>
-    </fieldset>`+
-    field('Descripción',area(t?.notes))+
-    '</div><div class="task-side"><section class="detail-section"><h4>Fotos de la ficha</h4><div data-photo-preview="task">'+photoGallery(taskPhotos,'task')+'</div>'+photoControl('task')+'<p class="photo-feedback" data-photo-feedback="task" role="status"></p></section>'+
-    commentPanel(t)+'</div></div>',Boolean(t)), 'wide');
+      <p class="tag-feedback" role="status"></p></div></details></div>
+    <div class="tag-list task-selected-tags" data-tag-selected></div>`+
+    '<section class="task-description"><h3>Descripción</h3>'+richEditor('task',t?.notes||'')+'</section>'+attachmentList(taskPhotos,true)+
+    '</div><div class="task-side"><div class="task-side-heading"><h3>Actividad y fotos</h3><button type="button" class="btn btn-secondary btn-sm" data-action="toggle-details" aria-pressed="false">Ocultar imágenes</button></div>'+ 
+    commentPanel(t)+'</div></div>',Boolean(t)), 'wide task-form-dialog');
   renderTagEditor();
 }
 const tagColors = ['gris','rojo','verde','naranja','azul','morado'];
 const tagTone = tag => tagColors[[...tagKey(tag)].reduce((sum,char)=>sum+char.codePointAt(0),0)%tagColors.length];
 function renderTagEditor(updateOptions=true) {
+  const count=dialog.querySelector('[data-tag-count]');
+  if(count) count.textContent=draftTags.length?draftTags.length+' '+(draftTags.length===1?'elegida':'elegidas'):'Elegir';
   dialog.querySelector('[data-tag-selected]').innerHTML = draftTags.map((tag,index)=>
     `<button type="button" class="chip tag-selected" data-color="${tagTone(tag)}" data-action="remove-tag" data-id="${index}" aria-label="Quitar etiqueta ${esc(tag)}">${esc(tag)} <span aria-hidden="true">×</span></button>`
   ).join('') || '<span class="tag-hint">Sin etiquetas asignadas</span>';
   if (!updateOptions) return;
   const selected = new Set(draftTags.map(tagKey));
-  const query = searchKey(dialog.querySelector('#tag-search').value).trim();
   const labels = new Map([...tagCatalog().map(tag=>[tag.key,tag.label]),...draftTags.map(tag=>[tagKey(tag),tag])]);
-  const suggestions = [...labels].filter(([,label])=>searchKey(label).includes(query));
+  const suggestions = [...labels];
   dialog.querySelector('[data-tag-suggestions]').innerHTML = suggestions.map(([key,label])=>
     `<label class="tag-option"><input type="checkbox" data-tag-toggle="${esc(label)}"${selected.has(key)?' checked':''}><span data-color="${tagTone(label)}">${esc(label)}</span></label>`
-  ).join('') || '<p class="tag-hint">No se encontraron etiquetas.</p>';
+  ).join('') || '<p class="tag-hint">Todavía no hay etiquetas. Crea una nueva.</p>';
 }
 function addTag(raw) {
   const tag = raw.trim();
@@ -717,11 +1031,10 @@ function addTag(raw) {
   const known = tagCatalog().find(item=>item.key===tagKey(tag));
   draftTags.push(known?.label ?? tag);
   field.value='';
-  dialog.querySelector('#tag-search').value='';
   renderTagEditor();
   feedback.textContent='Etiqueta añadida.';
   field.closest('details').open=false;
-  dialog.querySelector('#tag-search').focus();
+  dialog.querySelector('.tag-manager>summary').focus();
 }
 function projectDetail(p) {
   const tasks = data.tasks.filter(t=>t.project===p.id);
@@ -1047,13 +1360,13 @@ function clientForm() {
 }
 const collections = {task:'tasks', project:'projects', invoice:'invoices'};
 async function moveTask(id,to) {
-  const visible = data.tasks.filter(matchesTag);
+  const visible = data.tasks.filter(matchesSchedule);
   const from = visible.findIndex(t=>t.id===id);
   if (from<0 || to<0 || to>=visible.length || from===to) return;
   visible.splice(to,0,visible.splice(from,1)[0]);
   let index = 0;
-  const tasks = data.tasks.map(task=>matchesTag(task)?visible[index++]:task);
-  if (await save({...data,tasks},'Orden del Schedule actualizado.')) {
+  const tasks = data.tasks.map(task=>matchesSchedule(task)?visible[index++]:task);
+  if (await save({...data,tasks},'Orden de la agenda actualizado.')) {
     app.querySelector('.task-main[data-id="'+CSS.escape(id)+'"]')?.focus();
   }
 }
@@ -1063,6 +1376,8 @@ document.addEventListener('click',async event=>{
   });
   const account = app.querySelector('.account[open]');
   if (account && (!account.contains(event.target) || event.target.matches('[data-account-backdrop]'))) account.open=false;
+  const notifications=app.querySelector('.notifications[open]');
+  if(notifications&&!notifications.contains(event.target)) notifications.open=false;
   const trigger = event.target.closest('button[data-action]');
   if (!trigger) return;
   const {action,id} = trigger.dataset;
@@ -1128,13 +1443,74 @@ document.addEventListener('click',async event=>{
       return;
     case 'invoice-clear':
       filters={month:'',project:'',search:''}; render(); app.querySelector('#invoice-search')?.focus(); return;
+    case 'notifications-clear':
+      notificationClearedAt=new Date().toISOString();
+      try {localStorage.setItem(notificationKey(),notificationClearedAt);} catch {}
+      refreshNotifications();
+      app.querySelectorAll('.unread-comment').forEach(dot=>dot.remove());
+      return;
+    case 'notification-open': {
+      const clientId=trigger.dataset.client;
+      const source=role==='admin'?notificationPanels.get(clientId)||clients[clientId]:data;
+      const item=source?.tasks?.find(t=>t.id===id);
+      if(!item)return;
+      if(role==='admin'&&clientId!==activeClient){clients[clientId]=source;openClient(clientId);}
+      view='board';
+      const current=item;
+      readComments(current);
+      if(role==='admin')taskForm(current);else taskDetail(current);
+      const target=dialog.querySelector('[data-comment-id="'+CSS.escape(trigger.dataset.comment)+'"]');
+      target?.scrollIntoView({behavior:'smooth',block:'center'});
+      target?.classList.add('notification-highlight');
+      return;
+    }
     case 'logout': if(onlinePortal) {
       if(!await network(()=>cloud.logout())) return;
-      stopWatch?.(); clients={};activeClient=''; data=blankPanel();
-    } role=null; view='board'; month=thisMonth; activeTag=''; invoiceType='Servicio'; filters={month:'',project:'',search:''}; dialog.close(); render(); return;
+      stopWatch?.();stopNotificationWatches(); clients={};activeClient=''; data=blankPanel();
+    } role=null; view='board'; month=thisMonth; activeTag=''; scheduleMode='pending'; scheduleExpanded=false; scheduleProject=''; scheduleVisible=false; invoiceType='Servicio'; filters={month:'',project:'',search:''}; dialog.close(); render(); return;
     case 'close': dialog.close(); return;
     case 'print': if(prepareInvoicePrint()) window.print(); return;
+    case 'editor-open': openRichEditor(trigger.dataset.scope); return;
+    case 'editor-done': closeRichEditor(trigger.dataset.scope); return;
+    case 'editor-cancel': {
+      const scope=trigger.dataset.scope;
+      if(scope==='comment'){cancelCommentEdit();return;}
+      closeRichEditor(scope,true);return;
+    }
+    case 'editor-format': formatEditor(trigger.dataset.scope,trigger.dataset.format); return;
+    case 'editor-image': richEditorElement(trigger.dataset.scope)?.querySelector('[data-photo-scope]')?.click(); return;
     case 'comment-add': postComment(); return;
+    case 'comment-edit': startCommentEdit(id); return;
+    case 'comment-delete': deleteComment(id); return;
+    case 'task-attach': richEditorElement('task')?.querySelector('[data-photo-scope="task"]')?.click(); return;
+    case 'photo-prev': case 'photo-next': {
+      const carousel=trigger.closest('[data-carousel]');
+      const cards=[...carousel.querySelectorAll('[data-attachment-photo]')];
+      showCarouselPhoto(carousel,cards.findIndex(card=>!card.hidden)+(action==='photo-next'?1:-1));
+      return;
+    }
+    case 'attachment-focus': {
+      const editor=dialog.querySelector('.task-editor');
+      const target=editor?.querySelector('[data-attachment-photo="'+CSS.escape(id)+'"]');
+      if(!target) return;
+      const carousel=target.closest('[data-carousel]');
+      if(carousel)showCarouselPhoto(carousel,[...carousel.querySelectorAll('[data-attachment-photo]')].indexOf(target));
+      editor.classList.remove('details-hidden');
+      const toggle=editor.querySelector('[data-action="toggle-details"]');
+      if(toggle){toggle.textContent='Ocultar imágenes';toggle.setAttribute('aria-pressed','false');}
+      target.scrollIntoView({behavior:'smooth',block:'nearest'});
+      const activity=target.closest('.task-photo-feed');
+      activity?.classList.add('attachment-highlight');
+      setTimeout(()=>activity?.classList.remove('attachment-highlight'),1800);
+      return;
+    }
+    case 'photo-lightbox': openPhotoLightbox(id);return;
+    case 'toggle-details': {
+      const hidden=trigger.closest('.task-editor')?.classList.toggle('details-hidden');
+      trigger.setAttribute('aria-pressed',String(Boolean(hidden)));
+      trigger.textContent=hidden?'Mostrar imágenes':'Ocultar imágenes';
+      return;
+    }
     case 'photo-remove':
       if (trigger.dataset.scope==='task'&&role==='admin') taskPhotos=taskPhotos.filter(p=>p.id!==id);
       if (trigger.dataset.scope==='comment') commentPhotos=commentPhotos.filter(p=>p.id!==id);
@@ -1157,6 +1533,11 @@ document.addEventListener('click',async event=>{
       return;
     }
     case 'project-open': if (project) projectDetail(project); return;
+    case 'schedule-toggle': scheduleVisible=!scheduleVisible;render();app.querySelector('[data-action="schedule-toggle"]')?.focus();return;
+    case 'schedule-mode':
+      if(id==='pending'||id==='published'){scheduleMode=id;scheduleExpanded=false;render();}
+      return;
+    case 'schedule-more': scheduleExpanded=!scheduleExpanded;render();return;
   }
   if (role!=='admin') return;
   switch (action) {
@@ -1274,7 +1655,7 @@ document.addEventListener('click',async event=>{
       return;
     case 'invoice-edit': if (invoice) invoiceForm(invoice); return;
     case 'up': case 'down':
-      if (task) moveTask(id,data.tasks.filter(matchesTag).indexOf(task)+(action==='up'?-1:1));
+      if (task) moveTask(id,data.tasks.filter(matchesSchedule).indexOf(task)+(action==='up'?-1:1));
       return;
     case 'delete-task': case 'delete-project': case 'delete-invoice': {
       const type=action.slice(7);
@@ -1300,16 +1681,16 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('toggle',event=>{
   const control=event.target;
-  if (control.matches('.floating-control,.account')) syncBackNavigation();
+  if (control.matches('.floating-control,.account,.notifications')) syncBackNavigation();
   if (!control.matches('.floating-control[open]')) return;
   document.querySelectorAll('.floating-control[open]').forEach(other=>{ if (other!==control) other.open=false; });
-  const bounds=control.closest('.dialog-inner')?.getBoundingClientRect()??{top:0,bottom:document.documentElement.clientHeight};
+  const bounds=control.closest('.task-fields,.dialog-inner')?.getBoundingClientRect()??{top:0,bottom:document.documentElement.clientHeight};
   const anchor=control.querySelector('summary').getBoundingClientRect();
   const below=bounds.bottom-anchor.bottom-12;
   const above=anchor.top-bounds.top-12;
   control.classList.toggle('opens-up',below<220&&above>below);
   control.style.setProperty('--menu-height',Math.max(64,Math.min(310,Math.max(below,below<220?above:0)))+'px');
-  if (control.matches('.tag-manager')) control.querySelector('#tag-search').focus({preventScroll:true});
+  if (control.matches('.tag-manager')) control.querySelector('.tag-options input,.tag-create summary')?.focus({preventScroll:true});
 },true);
 document.addEventListener('keydown',event=>{
   if(decision?.open) return;
@@ -1339,7 +1720,6 @@ document.addEventListener('keydown',event=>{
       account.querySelector('summary').focus();
     }
   }
-  if (event.key==='Enter' && event.target.id==='tag-search') event.preventDefault();
   if (event.key==='Enter' && !event.isComposing && event.target.id==='tag-input' && role==='admin') {
     event.preventDefault();
     addTag(event.target.value);
@@ -1354,7 +1734,6 @@ document.addEventListener('input',event=>{
     filters.search=event.target.value;
     refreshInvoiceResults();
   }
-  if (event.target.id==='tag-search') renderTagEditor();
   if (event.target.id==='comment-input') updateCommentButton();
 });
 document.addEventListener('change',event=>{
@@ -1377,6 +1756,13 @@ document.addEventListener('change',event=>{
     activeTag=event.target.value;
     render();
     app.querySelector('.tag-filter summary')?.focus();
+    return;
+  }
+  if (event.target.id==='schedule-project') {
+    scheduleProject=event.target.value;
+    scheduleExpanded=false;
+    render();
+    app.querySelector('.schedule-project summary')?.focus();
     return;
   }
   if (event.target.dataset.planProject) {
@@ -1625,7 +2011,7 @@ app.addEventListener('drop',event=>{
     const tasks=data.tasks.map(t=>t.id===id?{...t,date:zone.dataset.day}:t);
     save({...data,tasks},'Ficha reprogramada para el '+dayName.format(date(zone.dataset.day))+'.');
   } else {
-    const visible=data.tasks.filter(matchesTag);
+    const visible=data.tasks.filter(matchesSchedule);
     const target=visible.findIndex(t=>t.id===zone.dataset.task);
     const insertion=target+Number(afterMiddle(event,zone));
     moveTask(id,insertion-Number(visible.indexOf(task)<insertion));
@@ -1643,3 +2029,5 @@ render();
 
 
 if(onlinePortal) network(()=>connectPortal());
+
+
