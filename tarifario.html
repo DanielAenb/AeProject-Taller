@@ -280,6 +280,7 @@
     flex-direction: column;
     gap: 6px;
   }
+  .sec-add-item { width: 100%; min-height: 34px; margin-top: 8px; justify-content: center; }
   .sec-block .sec-empty {
     border: 1px dashed var(--border);
     border-radius: var(--r-sm);
@@ -686,7 +687,7 @@
   <div class="catalog-area" id="catalog-area">
     <div class="catalog-intro">
       <h1>Servicios y precios</h1>
-      <p>Elige un servicio para añadirlo a la sección activa de tu cotización.</p>
+      <p>Elige un servicio para añadirlo a la sección activa, o crea un ítem propio en tu cotización.</p>
       <input class="input catalog-search" id="catalogSearch" type="search" placeholder="Buscar servicio o categoría…" aria-label="Buscar servicios" />
     </div>
     <div class="catalogo" id="catalogo"></div>
@@ -1027,6 +1028,7 @@ async function guardarCotizacionNube() {
 
   const totalItems = state.secciones.reduce((a, s) => a + s.items.length, 0);
   if (totalItems === 0) { toast('Nada que guardar', 'Añade al menos un ítem.', 'danger'); return; }
+  if (!validateItemNames()) return;
 
   const def = (state.titulo || 'Plan de Contenido') + ' · ' + state.fecha;
   Modal.open({
@@ -1196,13 +1198,14 @@ function renderSecciones() {
   list.innerHTML = state.secciones.map((sec, idx) => {
     const subtotal = sec.items.reduce((a, it) => a + (Number(it.cantidad) || 0) * (Number(it.precio) || 0), 0);
     const isActive = sec.id === activeSectionId;
-    const itemsHTML = sec.items.length === 0 ? `<div class="sec-empty">Sin ítems.<br>Haz clic en un servicio del catálogo para añadirlo aquí.</div>` : `<div class="sec-items">${sec.items.map((it, i) => itemHTML(it, idx, i)).join('')}</div>`;
+    const itemsHTML = sec.items.length === 0 ? `<div class="sec-empty">Sin ítems. Añade uno propio o elige un servicio del catálogo.</div>` : `<div class="sec-items">${sec.items.map((it, i) => itemHTML(it, idx, i)).join('')}</div>`;
     return `<div class="sec-block ${isActive ? 'active' : ''}" data-sec-id="${sec.id}">
         <div class="sec-block-head">
           <span class="sec-num">${idx + 1}</span>
           <input class="sec-title-input" type="text" data-sec-title="${sec.id}" value="${escapeHTML(sec.titulo)}" placeholder="Sin título" />
           <button class="sec-del" data-sec-del="${sec.id}"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>${itemsHTML}
+        <button type="button" class="btn btn-ghost btn-sm sec-add-item" data-sec-add="${sec.id}" aria-label="Añadir ítem a ${escapeHTML(sec.titulo || 'la sección ' + (idx + 1))}">+ Añadir ítem</button>
         <div class="sec-subtotal"><span>Subtotal</span><strong>${fmt(subtotal)}</strong></div>
       </div>`;
   }).join('');
@@ -1214,6 +1217,7 @@ function renderSecciones() {
     const s = secById(inp.dataset.secTitle); if (!s) return; s.titulo = inp.value; saveLocal();
   }));
   $$('[data-sec-del]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); removeSection(b.dataset.secDel); }));
+  $$('[data-sec-add]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); addCustomItem(b.dataset.secAdd); }));
   bindItemEvents();
 }
 
@@ -1221,7 +1225,7 @@ function itemHTML(it, secIdx, itemIdx) {
   const sub = (Number(it.cantidad) || 0) * (Number(it.precio) || 0);
   const step = it.unidad === 'hora' ? '0.5' : '1';
   const min = it.unidad === 'hora' ? '0.5' : '1';
-  const nameHTML = it.custom ? `<input type="text" data-name="${secIdx}:${itemIdx}" value="${escapeHTML(it.nombre)}" placeholder="Nombre del servicio" />` : escapeHTML(it.nombre);
+  const nameHTML = `<input type="text" data-name="${secIdx}:${itemIdx}" value="${escapeHTML(it.nombre || '')}" placeholder="Nombre del ítem" aria-label="Nombre del ítem" maxlength="120" />`;
   const hint = it.rango ? `<div class="item-hint">Rango: ${fmt(it.rango[0])} – ${fmt(it.rango[1])}</div>` : '';
   const unitShort = (it.unidad || '').slice(0, 3);
   return `<div class="item" data-item="${secIdx}:${itemIdx}">
@@ -1308,6 +1312,26 @@ function addServicioToActive(id) {
   ensureActive(); const sec = secById(activeSectionId); if (!sec) return;
   sec.items.push({ sid: id, nombre: s.nombre, descripcion: s.desc || '', cantidad: 1, precio: precioBase(s), unidad: s.unidad, rango: s.precioMin != null ? [s.precioMin, s.precioMax] : null });
   saveLocal(); renderCotizacion();
+}
+
+function addCustomItem(sectionId=activeSectionId) {
+  ensureActive();
+  const sec=secById(sectionId); if(!sec)return;
+  activeSectionId=sec.id;
+  sec.items.push({sid:null,custom:true,nombre:'',descripcion:'',cantidad:1,precio:0,unidad:'unidad',rango:null});
+  const itemIndex=sec.items.length-1;
+  saveLocal();renderCotizacion();
+  const name=$(`[data-name="${state.secciones.indexOf(sec)}:${itemIndex}"]`);
+  name?.focus();
+}
+
+function validateItemNames() {
+  const sectionIndex=state.secciones.findIndex(sec=>sec.items.some(item=>!item.nombre?.trim()));
+  if(sectionIndex<0)return true;
+  const itemIndex=state.secciones[sectionIndex].items.findIndex(item=>!item.nombre?.trim());
+  toast('Falta un nombre','Escribe el nombre de cada ítem antes de guardar o imprimir.','danger');
+  $(`[data-name="${sectionIndex}:${itemIndex}"]`)?.focus();
+  return false;
 }
 
 function nuevaCotizacion() {
@@ -1459,6 +1483,7 @@ $('#fecha').addEventListener('input', e => { state.fecha = e.target.value; saveL
 $('#notas').addEventListener('input', e => { state.notas = e.target.value; saveLocal(); });
 $('#descuento').addEventListener('input', e => { state.descuento = e.target.value === '' ? 0 : Number(e.target.value); saveLocal(); updateTotales(); });
 $('#btnAddSeccion').addEventListener('click', addSection);
+$('#btnCustom').addEventListener('click', () => addCustomItem());
 $('#btnNueva').addEventListener('click', nuevaCotizacion);
 $('#btnGuardar').addEventListener('click', guardarCotizacionNube);
 $('#btnEnviarPortal').addEventListener('click', openPortalSync);
@@ -1522,7 +1547,7 @@ $('#btnNewCliente').addEventListener('click', () => {
 
 $('#btnExportar').addEventListener('click', () => { const filename = (state.cliente || 'cotizacion').replace(/\s+/g, '_').toLowerCase(); exportJSON(state, filename); toast('Exportado', filename + '.json', 'success'); });
 $('#btnImportar').addEventListener('click', () => { importJSON(data => { state = { ...state, ...data }; delete state.guardadas; if (!Array.isArray(state.secciones) || state.secciones.length === 0) state.secciones = [emptySection()]; activeSectionId = state.secciones[0].id; saveLocal(); renderCotizacion(); renderPdfFieldToggles(); toast('Importado', '', 'success'); }); });
-$('#btnImprimir').addEventListener('click', () => { if (state.secciones.reduce((a, s) => a + s.items.length, 0) === 0) { toast('Nada que imprimir', '', 'danger'); return; } buildPrintArea(); requestAnimationFrame(() => window.print()); });
+$('#btnImprimir').addEventListener('click', () => { if (state.secciones.reduce((a, s) => a + s.items.length, 0) === 0) { toast('Nada que imprimir', '', 'danger'); return; } if(!validateItemNames())return; buildPrintArea(); requestAnimationFrame(() => window.print()); });
 
 (function () {
   const KEY = 'ae-theme'; const saved = localStorage.getItem(KEY); const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;

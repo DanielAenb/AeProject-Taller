@@ -17,12 +17,19 @@ service cloud.firestore {
       allow get: if admin() || owner(id);
       allow write: if admin();
       match /comments/{commentId} {
-        allow delete: if admin();
+        allow delete: if admin() || (active(id) && resource.data.authorRole == 'client'
+          && resource.data.get('authorUid',request.auth.uid) == request.auth.uid);
         allow read: if admin() || active(id);
-        allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photos']);
-        allow create: if active(id) && request.resource.data.keys().hasOnly(['taskId','text','photos','date','authorRole'])
+        allow update: if (admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photos']))
+          || (active(id) && resource.data.authorRole == 'client'
+            && resource.data.get('authorUid',request.auth.uid) == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','photos'])
+            && request.resource.data.text is string && request.resource.data.text.size() <= 4000
+            && request.resource.data.photos is list && request.resource.data.photos.size() <= 10);
+        allow create: if active(id) && request.resource.data.keys().hasOnly(['taskId','text','photos','date','authorRole','authorUid'])
           && request.resource.data.taskId in get(/databases/$(db)/documents/panels/$(id)).data.taskIds
-          && request.resource.data.authorRole == 'client' && request.resource.data.text is string
+          && request.resource.data.authorRole == 'client' && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.text is string
           && request.resource.data.text.size() <= 4000 && request.resource.data.date is string
           && request.resource.data.photos is list && request.resource.data.photos.size() <= 10;
       }
